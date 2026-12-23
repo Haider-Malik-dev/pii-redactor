@@ -7,8 +7,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-from piiredact.config import DetectorConfig
+from piiredact.config import DetectorConfig, Settings
 from piiredact.detectors import RegexLayer
+from piiredact.ner import load_ner
 from piiredact.spans import Span, resolve_overlaps
 from piiredact.vault import PLACEHOLDER_LIKE, Vault, canonical
 
@@ -55,6 +56,12 @@ class Redactor:
     def __init__(self, config: DetectorConfig | None = None, ner: Detector | None = None):
         self.regex = RegexLayer(config)
         self.ner = ner
+
+    @classmethod
+    def from_settings(cls, settings: Settings, ner_mode: str | None = None) -> Redactor:
+        """Build from environment settings; `ner_mode` overrides `settings.ner`."""
+        ner = load_ner(ner_mode or settings.ner, settings.spacy_model)
+        return cls(settings.detector_config(), ner)
 
     def detect(self, text: str) -> list[Span]:
         spans = self.regex.detect(text)

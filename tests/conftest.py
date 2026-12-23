@@ -9,6 +9,7 @@ def _clean_env(monkeypatch):
         "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
         "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_MODEL",
         "LLM_MODEL",
         "PIIREDACT_NER",
         "PIIREDACT_SPACY_MODEL",

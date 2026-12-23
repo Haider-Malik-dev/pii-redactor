@@ -1,11 +1,14 @@
-"""Detector configuration: insurance reference formats and the DOB context window."""
+"""Detector configuration (reference formats, DOB window) and environment settings."""
 
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+from dotenv import load_dotenv
 
 # Formats used by the synthetic corpus. Real insurers will have their own;
 # put them in a TOML file (see examples/piiredact.toml).
@@ -71,3 +74,34 @@ def _patterns(data: dict, section: str, default: tuple[str, ...]) -> tuple[str, 
     if not isinstance(value, list) or not all(isinstance(p, str) for p in value):
         raise ConfigError(f"{section}.patterns must be a list of strings")
     return tuple(value)
+
+
+NER_MODES = ("auto", "on", "off")
+
+
+@dataclass(frozen=True)
+class Settings:
+    """What the CLI and the HTTP service read from the environment (and `.env`)."""
+
+    ner: str = "auto"  # auto: use spaCy if it and the model are installed
+    spacy_model: str = "en_core_web_sm"
+    config_path: Path | None = None
+
+    def __post_init__(self) -> None:
+        if self.ner not in NER_MODES:
+            raise ConfigError(f"PIIREDACT_NER must be one of {', '.join(NER_MODES)}")
+
+    @classmethod
+    def from_env(cls) -> Settings:
+        load_dotenv()
+        config_path = os.getenv("PIIREDACT_CONFIG")
+        return cls(
+            ner=os.getenv("PIIREDACT_NER", "auto").strip().lower(),
+            spacy_model=os.getenv("PIIREDACT_SPACY_MODEL", "en_core_web_sm"),
+            config_path=Path(config_path) if config_path else None,
+        )
+
+    def detector_config(self) -> DetectorConfig:
+        if self.config_path is None:
+            return DetectorConfig()
+        return DetectorConfig.from_toml(self.config_path)

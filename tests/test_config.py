@@ -6,6 +6,7 @@ from piiredact.config import (
     DEFAULT_CLAIM_PATTERNS,
     ConfigError,
     DetectorConfig,
+    Settings,
 )
 
 
@@ -43,3 +44,21 @@ def test_missing_file_is_a_config_error(tmp_path):
 def test_example_config_spells_out_the_defaults():
     example = Path(__file__).parent.parent / "examples" / "piiredact.toml"
     assert DetectorConfig.from_toml(example) == DetectorConfig()
+
+
+def test_settings_from_env(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)  # no .env here
+    assert Settings.from_env() == Settings()
+    config = tmp_path / "piiredact.toml"
+    config.write_text("[dob]\nwindow = 25\n", encoding="utf-8")
+    monkeypatch.setenv("PIIREDACT_NER", "OFF")
+    monkeypatch.setenv("PIIREDACT_SPACY_MODEL", "en_core_web_md")
+    monkeypatch.setenv("PIIREDACT_CONFIG", str(config))
+    settings = Settings.from_env()
+    assert (settings.ner, settings.spacy_model) == ("off", "en_core_web_md")
+    assert settings.detector_config().dob_window == 25
+
+
+def test_settings_reject_unknown_ner_mode():
+    with pytest.raises(ConfigError, match="PIIREDACT_NER"):
+        Settings(ner="maybe")
