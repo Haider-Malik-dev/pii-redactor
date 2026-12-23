@@ -1,0 +1,109 @@
+import pytest
+
+from piiredact.redactor import Redactor, UnknownPlaceholderError, restore
+from piiredact.vault import Vault
+from tests.fakes import FixedDetector
+
+EMAIL_TEXT = (
+    "Claim CLM-25-004512 on policy MTR-2025-0048213.\n"
+    "DOB: 14/03/1986. Mobile 0301-0001234, email bilal.ahmed@example.com.\n"
+    "Please pay GB82 WEST 1234 5698 7654 32. Copy to bilal.ahmed@example.com."
+)
+
+
+def test_redact_replaces_each_value_with_a_typed_placeholder():
+    result = Redactor().redact(EMAIL_TEXT)
+    assert result.text == (
+        "Claim [CLAIM_1] on policy [POLICY_1].\n"
+        "DOB: [DOB_1]. Mobile [PHONE_1], email [EMAIL_1].\n"
+        "Please pay [IBAN_1]. Copy to [EMAIL_1]."
+    )
+    assert [e.label for e in result.entities] == [
+        "CLAIM",
+        "POLICY",
+        "DOB",
+        "PHONE",
+        "EMAIL",
+        "IBAN",
+        "EMAIL",
+    ]
+    assert len(result.vault) == 6
+
+
+def test_entities_point_at_the_original_text():
+    result = Redactor().redact(EMAIL_TEXT)
+    for entity in result.entities:
+        assert result.vault.value_of(entity.placeholder) == EMAIL_TEXT[entity.start : entity.end]
+
+
+def test_restore_round_trip():
+    result = Redactor().redact(EMAIL_TEXT)
+    restored = restore(result.text, result.vault)
+    assert restored.text == EMAIL_TEXT
+    assert restored.unknown == []
+    assert restored.missing == []
+
+
+def test_shared_vault_keeps_placeholders_consistent_across_texts():
+    redactor, vault = Redactor(), Vault()
+    first = redactor.redact("Email a@example.com", vault)
+    second = redactor.redact("Reply to b@example.com and a@example.com", vault)
+    assert first.text == "Email [EMAIL_1]"
+    assert second.text == "Reply to [EMAIL_2] and [EMAIL_1]"
+
+
+@pytest.mark.parametrize(
+    "variant",
+    ["[EMAIL_1]", "[email_1]", "[EMAIL 1]", "[ EMAIL_1 ]", "\\[EMAIL\\_1\\]", "EMAIL_1"],
+)
+def test_restore_accepts_common_variants(variant):
+    vault = Vault.from_dict({"[EMAIL_1]": "a@example.com"})
+    assert restore(f"Sent to {variant}.", vault).text == "Sent to a@example.com."
+
+
+def test_unknown_placeholder_is_kept_and_reported():
+    vault = Vault.from_dict({"[EMAIL_1]": "a@example.com"})
+    result = restore("Write to [EMAIL_1] or [EMAIL_7], cc [PERSON_2].", vault)
+    assert result.text == "Write to a@example.com or [EMAIL_7], cc [PERSON_2]."
+    assert result.unknown == ["[EMAIL_7]", "[PERSON_2]"]
+
+
+def test_unknown_placeholder_can_be_removed_or_raise():
+    vault = Vault.from_dict({"[EMAIL_1]": "a@example.com"})
+    assert restore("Hi [PERSON_9].", vault, on_unknown="remove").text == "Hi ."
+    with pytest.raises(UnknownPlaceholderError, match=r"\[PERSON_9\]"):
+        restore("Hi [PERSON_9].", vault, on_unknown="raise")
+
+
+def test_bare_unknown_token_is_left_alone_and_not_reported():
+    vault = Vault.from_dict({"[EMAIL_1]": "a@example.com"})
+    result = restore("Step CLAIM_3 in the workflow.", vault)
+    assert result.text == "Step CLAIM_3 in the workflow."
+    assert result.unknown == []
+
+
+def test_dropped_placeholder_is_reported_as_missing():
+    vault = Vault.from_dict({"[EMAIL_1]": "a@example.com", "[PHONE_1]": "0301-0001234"})
+    result = restore("We'll email [EMAIL_1].", vault)
+    assert result.missing == ["[PHONE_1]"]
+
+
+def test_restored_values_are_not_scanned_again():
+    vault = Vault.from_dict({"[PERSON_1]": "EMAIL_1 Holdings", "[EMAIL_1]": "a@example.com"})
+    assert restore("[PERSON_1]", vault).text == "EMAIL_1 Holdings"
+
+
+def test_placeholder_text_already_in_the_input_is_never_restored_to_a_value():
+    text = "The form showed [EMAIL_1] instead of my address, which is a@example.com."
+    result = Redactor().redact(text)
+    assert result.text == "The form showed [EMAIL_1] instead of my address, which is [EMAIL_2]."
+    restored = restore(result.text, result.vault)
+    assert restored.text == text
+    assert restored.unknown == ["[EMAIL_1]"]
+
+
+def test_ner_layer_is_merged_and_loses_to_structured_matches():
+    ner = FixedDetector("PERSON", "Bilal Ahmed", "bilal.ahmed")
+    text = "Bilal Ahmed (bilal.ahmed@example.com) called."
+    result = Redactor(ner=ner).redact(text)
+    assert result.text == "[PERSON_1] ([EMAIL_1]) called."
