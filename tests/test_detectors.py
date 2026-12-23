@@ -1,0 +1,189 @@
+import pytest
+
+from piiredact.config import DetectorConfig
+from piiredact.detectors import (
+    RegexLayer,
+    find_cards,
+    find_cnics,
+    find_dobs,
+    find_emails,
+    find_ibans,
+    find_phones,
+    find_ssns,
+)
+
+
+def texts(text, spans):
+    return [s.text(text) for s in spans]
+
+
+def test_email():
+    text = "Write to ayesha.siddiqui82@example.com, or claims@crescent-mutual.example."
+    assert texts(text, find_emails(text)) == [
+        "ayesha.siddiqui82@example.com",
+        "claims@crescent-mutual.example",
+    ]
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        # Pakistan
+        "+92 301 0001234",
+        "0301-0001234",
+        "03010001234",
+        "042-30001234",
+        "051-3001234",
+        # UK (Ofcom drama ranges)
+        "07700 900123",
+        "+44 7700 900123",
+        "020 7946 0123",
+        "0113 496 0123",
+        "+44 (0)161 496 0123",
+        # North America (555-01xx)
+        "(202) 555-0147",
+        "202-555-0147",
+        "202.555.0147",
+        "+1 202 555 0147",
+        "1-202-555-0147",
+    ],
+)
+def test_phone_formats(number):
+    text = f"You can reach me on {number} after 5pm."
+    assert texts(text, find_phones(text)) == [number]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Transaction reference 4029 1187 3365 was paid on Monday.",
+        "See invoice no. 2025 0347 18 for the windscreen.",
+        "The handset IMEI is 356938035643809.",
+        "Our account number is 0123456789.",
+        "Quote ref 2025550147 when you write.",
+        "The loss happened on 2025-03-14.",
+        "Sort code 20-45-77.",
+        "Bare digits 2025550147 with no phone word.",
+        "The excess is 250 and the premium 1200.",
+    ],
+)
+def test_phone_lookalikes_are_ignored(text):
+    assert find_phones(text) == []
+
+
+def test_bare_ten_digits_count_with_a_phone_word():
+    text = "Please call me on 2025550147."
+    assert texts(text, find_phones(text)) == ["2025550147"]
+
+
+def test_phone_recovered_from_a_greedy_candidate():
+    text = "Seen on 14 0300 1234567 by the driver."
+    assert texts(text, find_phones(text)) == ["0300 1234567"]
+
+
+@pytest.mark.parametrize(
+    "number",
+    ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "3782 822463 10005"],
+)
+def test_cards(number):
+    text = f"I paid with {number} yesterday."
+    assert texts(text, find_cards(text)) == [number]
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "4111 1111 1111 1112",  # fails Luhn
+        "4111 1111-1111 1111",  # mixed separators
+        "1234 5678 9012 3452",  # no card network starts with 1
+        "41111 11111 11111 1",  # odd grouping
+    ],
+)
+def test_card_lookalikes_are_ignored(number):
+    assert find_cards(f"Payment reference {number}.") == []
+
+
+def test_unbroken_13_digits_after_cnic_is_not_a_card():
+    # 4000000000006 passes Luhn, but here it is an identity card number.
+    assert find_cards("CNIC 4000000000006") == []
+
+
+def test_iban_grouped_and_compact():
+    text = "Pay GB82 WEST 1234 5698 7654 32 or DE89370400440532013000."
+    assert texts(text, find_ibans(text)) == [
+        "GB82 WEST 1234 5698 7654 32",
+        "DE89370400440532013000",
+    ]
+
+
+def test_iban_is_cut_at_the_country_length():
+    text = "IBAN GB82 WEST 1234 5698 7654 32 TODAY"
+    assert texts(text, find_ibans(text)) == ["GB82 WEST 1234 5698 7654 32"]
+
+
+def test_iban_with_bad_check_digits_is_ignored():
+    assert find_ibans("IBAN GB28 WEST 1234 5698 7654 32") == []
+
+
+def test_ssn():
+    text = "SSN 123-45-6789; spouse's SSN: 234 56 7890.\nOrder 345678901."
+    assert texts(text, find_ssns(text)) == ["123-45-6789", "234 56 7890"]
+
+
+def test_invalid_ssn_area_is_ignored():
+    assert find_ssns("SSN 000-12-3456 and 666-12-3456") == []
+
+
+def test_cnic():
+    text = "CNIC 35202-1234567-1. NIC 3520212345673.\nOrder 4210112345671."
+    assert texts(text, find_cnics(text)) == ["35202-1234567-1", "3520212345673"]
+
+
+def test_cnic_with_bad_province_is_ignored():
+    assert find_cnics("CNIC 85202-1234567-1") == []
+
+
+def test_policy_and_claim_defaults_ignore_case():
+    text = "Policy MTR-2025-0048213, claim clm-25-004512, broker ref BRK-88213."
+    spans = RegexLayer().detect(text)
+    assert sorted((s.label, s.text(text)) for s in spans) == [
+        ("CLAIM", "clm-25-004512"),
+        ("POLICY", "MTR-2025-0048213"),
+    ]
+
+
+def test_custom_reference_patterns():
+    layer = RegexLayer(DetectorConfig(policy_patterns=(r"\bZX\d{5}\b",), claim_patterns=()))
+    text = "Policy ZX12345, claim CLM-25-004512."
+    assert [(s.label, s.text(text)) for s in layer.detect(text)] == [("POLICY", "ZX12345")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("DOB: 14/03/1986", ["14/03/1986"]),
+        ("D.O.B. 14/03/1986", ["14/03/1986"]),
+        ("Date of birth 3 March 1979.", ["3 March 1979"]),
+        ("She was born on March 3, 1979 in Leeds.", ["March 3, 1979"]),
+        ("Birth date 1979-03-03", ["1979-03-03"]),
+        ("Ayesha, 14/03/1986 (DOB), called.", ["14/03/1986"]),
+        ("DOB 02/03/1981, loss date 04/05/2025", ["02/03/1981"]),
+    ],
+)
+def test_dob_with_cue(text, expected):
+    assert texts(text, find_dobs(text, window=40)) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The incident happened on 14/03/2025.",
+        "Your policy renews on 1 April 2026.",
+        "She was born in Lahore. On 03/11/2025 the car was stolen.",
+        "Repair costs borne by the policyholder on 12/06/2025 will be refunded.",
+        "DOB is on the form we sent you last month, and we spoke on 03/11/2025.",
+        "DOB 45/45/1986",
+    ],
+)
+def test_dates_that_are_not_dobs(text):
+    assert find_dobs(text, window=40) == []

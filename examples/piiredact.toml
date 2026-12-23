@@ -1,0 +1,21 @@
+# Detector configuration for `piiredact --config FILE` or PIIREDACT_CONFIG=FILE.
+# Each pattern is a Python regular expression, matched case-insensitively.
+# Use single-quoted TOML strings so backslashes are kept as written.
+# Sections you leave out keep the built-in defaults shown here.
+
+[policy]
+patterns = [
+    '\b(?:MTR|HOM|TRV|HLT|LIF)-\d{4}-\d{7}\b',  # MTR-2025-0048213
+    '\bPOL\d{8}\b',                             # POL20481173
+]
+
+[claim]
+patterns = [
+    '\bCLM-\d{2}-\d{6}\b',  # CLM-25-004512
+    '\bCL/\d{4}/\d{5}\b',   # CL/2025/00412
+]
+
+[dob]
+# A date counts as a date of birth only if "DOB", "date of birth", "born" etc.
+# appears at most this many characters before it, in the same sentence.
+window = 40

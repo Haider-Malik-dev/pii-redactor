@@ -1,0 +1,45 @@
+from pathlib import Path
+
+import pytest
+
+from piiredact.config import (
+    DEFAULT_CLAIM_PATTERNS,
+    ConfigError,
+    DetectorConfig,
+)
+
+
+def test_toml_overrides_only_the_sections_present(tmp_path):
+    path = tmp_path / "cfg.toml"
+    path.write_text(
+        "[policy]\npatterns = ['\\bZX\\d{5}\\b']\n\n[dob]\nwindow = 25\n",
+        encoding="utf-8",
+    )
+    config = DetectorConfig.from_toml(path)
+    assert config.policy_patterns == (r"\bZX\d{5}\b",)
+    assert config.claim_patterns == DEFAULT_CLAIM_PATTERNS
+    assert config.dob_window == 25
+
+
+def test_invalid_regex_is_reported_with_the_pattern(tmp_path):
+    path = tmp_path / "cfg.toml"
+    path.write_text("[claim]\npatterns = ['CLM-(']\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="CLM-"):
+        DetectorConfig.from_toml(path)
+
+
+def test_patterns_must_be_a_list_of_strings(tmp_path):
+    path = tmp_path / "cfg.toml"
+    path.write_text("[policy]\npatterns = 'MTR'\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="list of strings"):
+        DetectorConfig.from_toml(path)
+
+
+def test_missing_file_is_a_config_error(tmp_path):
+    with pytest.raises(ConfigError):
+        DetectorConfig.from_toml(tmp_path / "nope.toml")
+
+
+def test_example_config_spells_out_the_defaults():
+    example = Path(__file__).parent.parent / "examples" / "piiredact.toml"
+    assert DetectorConfig.from_toml(example) == DetectorConfig()

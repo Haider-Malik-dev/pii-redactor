@@ -1,0 +1,315 @@
+"""Regex detectors for structured identifiers.
+
+Each `find_*` function returns spans for one entity type. Where a number has a
+checksum (cards, IBANs) it is checked; where it only has a structure (SSN,
+CNIC, phone numbers) the structure is checked, and formats that are easy to
+confuse with other numbers need a context word nearby.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable
+
+from piiredact.checksums import IBAN_LENGTHS, cnic_valid, iban_valid, luhn_valid, ssn_valid
+from piiredact.config import DetectorConfig
+from piiredact.spans import Span
+
+# How far back (in characters, same line) to look for context words.
+CUE_WINDOW = 30
+
+# --- email -------------------------------------------------------------------
+
+_EMAIL = re.compile(
+    r"(?<![\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@"
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}(?![\w-])"
+)
+
+
+def find_emails(text: str) -> list[Span]:
+    return [Span(m.start(), m.end(), "EMAIL") for m in _EMAIL.finditer(text)]
+
+
+# --- phone numbers (Pakistan, UK, North America) -------------------------------
+
+_PHONE_CANDIDATE = re.compile(r"(?<![\w+/-])(?:\+|00)?\(?\d[\d ().\-]{6,20}\d(?!\w)")
+_DIGIT_GROUP = re.compile(r"\d+")
+_PHONE_CUES = re.compile(
+    r"\b(?:phone|tel|telephone|mobile|mob|cell|call|ring|whatsapp|contact|fax|landline|sms|ph)\b",
+    re.I,
+)
+# Words that introduce a number which is not a phone number.
+_NOT_PHONE_CUES = re.compile(
+    r"\b(?:ref|reference|invoice|inv|order|account|acct|a/c|receipt|transaction|txn|tracking"
+    r"|serial|chassis|engine|imei|vin|ntn|sort\s+code|registration|reg)\b",
+    re.I,
+)
+_PK_NATIONAL = re.compile(r"3[0-4]\d{8}|(?:21|42)\d{8}|(?:22|41|51|52|61|81|91)\d{7}")
+_UK_NATIONAL = re.compile(r"[1237]\d{9}|1\d{8}")
+_NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
+
+
+def _line_before(text: str, start: int, size: int = CUE_WINDOW) -> str:
+    before = text[max(0, start - size) : start]
+    return before.rsplit("\n", 1)[-1]
+
+
+def _nearest_cue(before: str) -> str | None:
+    """'phone', 'other' or None, whichever kind of cue word sits closest to the number."""
+    best: tuple[int, str] | None = None
+    for kind, pattern in (("phone", _PHONE_CUES), ("other", _NOT_PHONE_CUES)):
+        for m in pattern.finditer(before):
+            if best is None or m.end() > best[0]:
+                best = (m.end(), kind)
+    return best[1] if best else None
+
+
+def _international_ok(digits: str) -> bool:
+    if digits.startswith("1"):
+        return len(digits) == 11 and bool(_NANP.fullmatch(digits[1:]))
+    for code, national in (("44", _UK_NATIONAL), ("92", _PK_NATIONAL)):
+        if digits.startswith(code):
+            rest = digits[len(code) :]
+            # "+44 (0)20 ..." keeps the trunk zero in brackets.
+            rest = rest[1:] if rest.startswith("0") else rest
+            return bool(national.fullmatch(rest))
+    return False
+
+
+def _phone_ok(piece: str, before: str) -> bool:
+    cue = _nearest_cue(before)
+    if cue == "other":
+        return False
+    digits = "".join(_DIGIT_GROUP.findall(piece))
+    if piece.startswith("00"):
+        return _international_ok(digits[2:])
+    if piece.startswith("+"):
+        return _international_ok(digits)
+    if digits.startswith("0"):
+        national = digits[1:]
+        return bool(_UK_NATIONAL.fullmatch(national) or _PK_NATIONAL.fullmatch(national))
+    # No international or trunk prefix: only North American numbers qualify,
+    # and only in their usual 3-3-4 grouping unless a phone word is nearby.
+    groups = [len(g) for g in _DIGIT_GROUP.findall(piece)]
+    if groups and groups[0] == 1 and digits.startswith("1"):
+        groups, digits = groups[1:], digits[1:]
+    if not _NANP.fullmatch(digits):
+        return False
+    return groups == [3, 3, 4] or (groups == [10] and cue == "phone")
+
+
+def find_phones(text: str) -> list[Span]:
+    spans = []
+    for m in _PHONE_CANDIDATE.finditer(text):
+        span = _best_phone_window(text, m.start(), m.group())
+        if span:
+            spans.append(span)
+    return spans
+
+
+def _best_phone_window(text: str, base: int, candidate: str) -> Span | None:
+    """The longest run of digit groups inside `candidate` that is a valid phone number.
+
+    The candidate regex is greedy, so "on 14 0300 1234567" arrives as one
+    candidate; trying sub-windows recovers the phone number at the end.
+    """
+    groups = [(g.start(), g.end()) for g in _DIGIT_GROUP.finditer(candidate)]
+    n = len(groups)
+    for size in range(n, 0, -1):
+        for i in range(n - size + 1):
+            start = 0 if i == 0 else groups[i][0]
+            if i > 0 and candidate[start - 1] in "(+":
+                start -= 1
+            end = groups[i + size - 1][1]
+            piece = candidate[start:end]
+            if len(piece) < 7:
+                continue
+            if _phone_ok(piece, _line_before(text, base + start)):
+                return Span(base + start, base + end, "PHONE")
+    return None
+
+
+# --- payment cards -------------------------------------------------------------
+
+_CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
+_CNIC_CUES = re.compile(r"\b(?:cnic|nicop|nic|identity\s+card|id\s+card|nadra)\b", re.I)
+
+
+def _card_grouping_ok(raw: str) -> bool:
+    separators = set(re.findall(r"[ -]", raw))
+    if not separators:
+        return True
+    if len(separators) > 1:
+        return False
+    lengths = [len(g) for g in re.split(r"[ -]", raw)]
+    if lengths in ([4, 6, 5], [4, 6, 4]):  # Amex, Diners
+        return True
+    return all(n == 4 for n in lengths[:-1]) and 1 <= lengths[-1] <= 4
+
+
+def find_cards(text: str) -> list[Span]:
+    spans = []
+    for m in _CARD_CANDIDATE.finditer(text):
+        raw = m.group()
+        digits = re.sub(r"\D", "", raw)
+        if not 13 <= len(digits) <= 19 or digits[0] not in "3456":
+            continue
+        if not (_card_grouping_ok(raw) and luhn_valid(digits)):
+            continue
+        # An unbroken 13-digit number after "CNIC" is an identity card number.
+        if len(digits) == 13 and raw == digits and _CNIC_CUES.search(_line_before(text, m.start())):
+            continue
+        spans.append(Span(m.start(), m.end(), "CARD"))
+    return spans
+
+
+# --- IBAN ------------------------------------------------------------------------
+
+_IBAN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){10,30}")
+
+
+def find_ibans(text: str) -> list[Span]:
+    spans = []
+    for m in _IBAN_CANDIDATE.finditer(text):
+        raw = m.group()
+        expected = IBAN_LENGTHS.get(raw[:2])
+        if expected is None:
+            continue
+        # The candidate can run on into a following upper-case word; cut it
+        # at the country's IBAN length.
+        compact, end = [], None
+        for i, ch in enumerate(raw):
+            if ch != " ":
+                compact.append(ch)
+                if len(compact) == expected:
+                    end = i + 1
+                    break
+        if end is None or (end < len(raw) and raw[end] != " "):
+            continue
+        if iban_valid("".join(compact)):
+            spans.append(Span(m.start(), m.start() + end, "IBAN"))
+    return spans
+
+
+# --- US SSN and Pakistani CNIC -----------------------------------------------------
+
+_SSN = re.compile(r"(?<![\w-])(\d{3})([- ]?)(\d{2})\2(\d{4})(?![\w-])")
+_SSN_CUES = re.compile(r"\b(?:ssn|social\s+security|ss#)", re.I)
+_CNIC = re.compile(r"(?<![\w-])(\d{5})(-?)(\d{7})\2(\d)(?![\w-])")
+
+
+def find_ssns(text: str) -> list[Span]:
+    spans = []
+    for m in _SSN.finditer(text):
+        area, sep, group, serial = m.groups()
+        if not ssn_valid(area, group, serial):
+            continue
+        # Dashed 3-2-4 is distinctive; spaced or bare nine digits need "SSN" nearby.
+        if sep != "-" and not _SSN_CUES.search(_line_before(text, m.start())):
+            continue
+        spans.append(Span(m.start(), m.end(), "SSN"))
+    return spans
+
+
+def find_cnics(text: str) -> list[Span]:
+    spans = []
+    for m in _CNIC.finditer(text):
+        first, sep, middle, last = m.groups()
+        if not cnic_valid(first + middle + last):
+            continue
+        if sep != "-" and not _CNIC_CUES.search(_line_before(text, m.start())):
+            continue
+        spans.append(Span(m.start(), m.end(), "CNIC"))
+    return spans
+
+
+# --- policy and claim numbers --------------------------------------------------------
+
+
+def find_patterns(text: str, patterns: Iterable[re.Pattern[str]], label: str) -> list[Span]:
+    return [
+        Span(m.start(), m.end(), label) for p in patterns for m in p.finditer(text) if m.group()
+    ]
+
+
+# --- dates of birth -------------------------------------------------------------------
+
+_MONTH = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+)
+_YEAR = r"(?:19|20)\d{2}"
+_DATE = re.compile(
+    r"(?<![\w/.-])(?:"
+    rf"(?P<a>\d{{1,2}})[/.-](?P<b>\d{{1,2}})[/.-]{_YEAR}"
+    rf"|{_YEAR}-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}})"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\.?,?\s+{_YEAR}"
+    rf"|{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+{_YEAR}"
+    r")(?![\w/-])",
+    re.I,
+)
+_DOB_CUE = re.compile(
+    r"\b(?:d\.?\s?o\.?\s?b\b\.?|(?:date\s+of\s+birth|birth\s*date|birthday|born(?:\s+on)?)\b)",
+    re.I,
+)
+_DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
+_SENTENCE_BREAK = re.compile(r"[.!?](?:\s|$)|\n")
+
+
+def _plausible(m: re.Match[str]) -> bool:
+    if m.group("a"):
+        a, b = int(m.group("a")), int(m.group("b"))
+        return 1 <= a <= 31 and 1 <= b <= 31 and min(a, b) <= 12
+    if m.group("m"):
+        return 1 <= int(m.group("m")) <= 12 and 1 <= int(m.group("d")) <= 31
+    return True
+
+
+def find_dobs(text: str, window: int) -> list[Span]:
+    """Dates with a birth cue ("DOB", "date of birth", "born") just before them.
+
+    The cue must be within `window` characters, in the same sentence, and with
+    no other date in between, so "DOB 02/03/1981, loss date 04/05/2025" only
+    marks the first date. A trailing "(DOB)" also counts.
+    """
+    spans = []
+    previous_end = 0
+    for m in _DATE.finditer(text):
+        lo = max(0, m.start() - window, previous_end)
+        previous_end = m.end()
+        if not _plausible(m):
+            continue
+        before = text[lo : m.start()]
+        cues = list(_DOB_CUE.finditer(before))
+        cue_ok = bool(cues) and not _SENTENCE_BREAK.search(before[cues[-1].end() :])
+        if cue_ok or _DOB_AFTER.match(text, m.end()):
+            spans.append(Span(m.start(), m.end(), "DOB"))
+    return spans
+
+
+# --- all of the above -------------------------------------------------------------------
+
+
+class RegexLayer:
+    """Runs every regex detector. Spans may overlap; the redactor resolves that."""
+
+    labels = ("EMAIL", "PHONE", "CARD", "IBAN", "SSN", "CNIC", "POLICY", "CLAIM", "DOB")
+
+    def __init__(self, config: DetectorConfig | None = None):
+        self.config = config or DetectorConfig()
+        # Reference numbers get typed in lower case often enough to ignore case.
+        self._policy = [re.compile(p, re.I) for p in self.config.policy_patterns]
+        self._claim = [re.compile(p, re.I) for p in self.config.claim_patterns]
+
+    def detect(self, text: str) -> list[Span]:
+        return [
+            *find_emails(text),
+            *find_cards(text),
+            *find_ibans(text),
+            *find_ssns(text),
+            *find_cnics(text),
+            *find_patterns(text, self._policy, "POLICY"),
+            *find_patterns(text, self._claim, "CLAIM"),
+            *find_dobs(text, self.config.dob_window),
+            *find_phones(text),
+        ]
