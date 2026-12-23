@@ -11,7 +11,14 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 
-from piiredact.checksums import IBAN_LENGTHS, cnic_valid, iban_valid, luhn_valid, ssn_valid
+from piiredact.checksums import (
+    IBAN_LENGTHS,
+    card_network,
+    cnic_valid,
+    iban_valid,
+    luhn_valid,
+    ssn_valid,
+)
 from piiredact.config import DetectorConfig
 from piiredact.spans import Span
 
@@ -133,6 +140,7 @@ def _best_phone_window(text: str, base: int, candidate: str) -> Span | None:
 
 _CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
 _CNIC_CUES = re.compile(r"\b(?:cnic|nicop|nic|identity\s+card|id\s+card|nadra)\b", re.I)
+_IMEI_CUE = re.compile(r"\bimei\b", re.I)
 
 
 def _card_grouping_ok(raw: str) -> bool:
@@ -152,12 +160,16 @@ def find_cards(text: str) -> list[Span]:
     for m in _CARD_CANDIDATE.finditer(text):
         raw = m.group()
         digits = re.sub(r"\D", "", raw)
-        if not 13 <= len(digits) <= 19 or digits[0] not in "3456":
+        if card_network(digits) is None:
             continue
         if not (_card_grouping_ok(raw) and luhn_valid(digits)):
             continue
-        # An unbroken 13-digit number after "CNIC" is an identity card number.
-        if len(digits) == 13 and raw == digits and _CNIC_CUES.search(_line_before(text, m.start())):
+        before = _line_before(text, m.start())
+        # IMEIs carry a Luhn digit too, and an unbroken 13-digit number after
+        # "CNIC" is an identity card number.
+        if _IMEI_CUE.search(before):
+            continue
+        if len(digits) == 13 and raw == digits and _CNIC_CUES.search(before):
             continue
         spans.append(Span(m.start(), m.end(), "CARD"))
     return spans

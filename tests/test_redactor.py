@@ -107,3 +107,16 @@ def test_ner_layer_is_merged_and_loses_to_structured_matches():
     text = "Bilal Ahmed (bilal.ahmed@example.com) called."
     result = Redactor(ner=ner).redact(text)
     assert result.text == "[PERSON_1] ([EMAIL_1]) called."
+
+
+def test_detect_many_matches_detect_for_detectors_without_batching():
+    redactor = Redactor(ner=FixedDetector("PERSON", "Bilal Ahmed"))
+    texts = ["Bilal Ahmed, DOB 14/03/1986.", "No personal data here.", EMAIL_TEXT]
+    assert redactor.detect_many(texts) == [redactor.detect(t) for t in texts]
+
+
+def test_redact_can_reuse_spans_from_detection():
+    redactor = Redactor()
+    spans = redactor.detect(EMAIL_TEXT)
+    assert redactor.redact(EMAIL_TEXT, spans=spans).text == redactor.redact(EMAIL_TEXT).text
+    assert redactor.redact(EMAIL_TEXT, spans=[]).text == EMAIL_TEXT

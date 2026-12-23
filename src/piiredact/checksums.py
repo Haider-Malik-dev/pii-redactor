@@ -34,6 +34,37 @@ def luhn_valid(digits: str) -> bool:
     return total % 10 == 0
 
 
+# (prefix range, allowed lengths) for the major card networks. A number that
+# passes Luhn but has the wrong length for its prefix is not a card; this is
+# what keeps 15-digit IMEIs (which also carry a Luhn digit) out.
+_CARD_NETWORKS: list[tuple[str, int, int, set[int]]] = [
+    ("amex", 34, 34, {15}),
+    ("amex", 37, 37, {15}),
+    ("visa", 4, 4, {13, 16, 19}),
+    ("mastercard", 51, 55, {16}),
+    ("mastercard", 2221, 2720, {16}),
+    ("discover", 6011, 6011, {16, 17, 18, 19}),
+    ("discover", 644, 649, {16, 17, 18, 19}),
+    ("discover", 65, 65, {16, 17, 18, 19}),
+    ("jcb", 3528, 3589, {16, 17, 18, 19}),
+    ("diners", 300, 305, {14, 16, 17, 18, 19}),
+    ("diners", 36, 36, {14, 15, 16, 17, 18, 19}),
+    ("diners", 38, 39, {16, 17, 18, 19}),
+    ("unionpay", 62, 62, {16, 17, 18, 19}),
+]
+
+
+def card_network(digits: str) -> str | None:
+    """The network whose prefix and length match `digits`, ignoring the checksum."""
+    if not digits.isdigit():
+        return None
+    for name, lo, hi, lengths in _CARD_NETWORKS:
+        width = len(str(lo))
+        if len(digits) in lengths and lo <= int(digits[:width]) <= hi:
+            return name
+    return None
+
+
 def iban_valid(iban: str) -> bool:
     """ISO 13616 check: known country, right length, mod 97 == 1.
 

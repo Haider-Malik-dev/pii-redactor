@@ -103,6 +103,11 @@ def test_card_lookalikes_are_ignored(number):
     assert find_cards(f"Payment reference {number}.") == []
 
 
+def test_imei_with_a_valid_luhn_digit_is_not_a_card():
+    # 4111111111111111 itself would pass, but not after "IMEI".
+    assert find_cards("Handset IMEI 4111111111111111 reported stolen.") == []
+
+
 def test_unbroken_13_digits_after_cnic_is_not_a_card():
     # 4000000000006 passes Luhn, but here it is an identity card number.
     assert find_cards("CNIC 4000000000006") == []

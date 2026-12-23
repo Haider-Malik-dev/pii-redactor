@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
@@ -61,19 +62,31 @@ class Redactor:
             spans.extend(self.ner.detect(text))
         return resolve_overlaps(spans)
 
-    def redact(self, text: str, vault: Vault | None = None) -> Redaction:
+    def detect_many(self, texts: Sequence[str]) -> list[list[Span]]:
+        """`detect` for a batch; lets the NER layer batch its own work."""
+        found = [self.regex.detect(t) for t in texts]
+        if self.ner is not None:
+            batch = getattr(self.ner, "detect_many", None)
+            ner = list(batch(texts)) if batch else [self.ner.detect(t) for t in texts]
+            found = [r + n for r, n in zip(found, ner, strict=True)]
+        return [resolve_overlaps(spans) for spans in found]
+
+    def redact(
+        self, text: str, vault: Vault | None = None, spans: list[Span] | None = None
+    ) -> Redaction:
         """Replace every detected value with its placeholder.
 
         Pass the same `vault` for every message of one request so a value gets
         the same placeholder everywhere. If you do, call `vault.reserve_in()` on
-        all the texts first (the Anthropic wrapper does this).
+        all the texts first (the Anthropic wrapper does this). `spans` skips
+        detection and uses spans you already have (non-overlapping, sorted).
         """
         vault = Vault() if vault is None else vault
         vault.reserve_in(text)
         out: list[str] = []
         entities: list[Entity] = []
         cursor = 0
-        for span in self.detect(text):
+        for span in self.detect(text) if spans is None else spans:
             placeholder = vault.placeholder_for(span.label, span.text(text))
             out.append(text[cursor : span.start])
             out.append(placeholder)

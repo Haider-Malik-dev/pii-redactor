@@ -1,6 +1,6 @@
 import pytest
 
-from piiredact.checksums import cnic_valid, iban_valid, luhn_valid, ssn_valid
+from piiredact.checksums import card_network, cnic_valid, iban_valid, luhn_valid, ssn_valid
 
 
 @pytest.mark.parametrize(
@@ -54,3 +54,21 @@ def test_cnic_needs_13_digits_and_a_province_code():
     assert cnic_valid("3520212345671")
     assert not cnic_valid("8520212345671")
     assert not cnic_valid("352021234567")
+
+
+@pytest.mark.parametrize(
+    ("number", "network"),
+    [
+        ("4111111111111111", "visa"),
+        ("378282246310005", "amex"),
+        ("5555555555554444", "mastercard"),
+        ("2223003122003222", "mastercard"),
+        ("6011111111111117", "discover"),
+        ("3530111333300000", "jcb"),
+        ("356938035643809", None),  # 15 digits starting 35: an IMEI, not a JCB card
+        ("1234567812345670", None),
+        ("37828224631000", None),  # Amex prefix, wrong length
+    ],
+)
+def test_card_network_checks_prefix_and_length(number, network):
+    assert card_network(number) == network
