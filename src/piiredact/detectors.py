@@ -39,7 +39,11 @@ def find_emails(text: str) -> list[Span]:
 
 # --- phone numbers (Pakistan, UK, North America) -------------------------------
 
-_PHONE_CANDIDATE = re.compile(r"(?<![\w+/-])(?:\+|00)?\(?\d[\d ().\-]{6,20}\d(?!\w)")
+_PHONE_BODY = r"(?:\+|00)?\(?\d[\d ().\-]{6,20}\d(?!\w)"
+_PHONE_CANDIDATE = re.compile(r"(?<![\w+/-])" + _PHONE_BODY)
+# "0301-0001234/0302-0001234": a slash or hyphen may join a second phone number to
+# the first, though before any other number it usually means a date or a reference.
+_JOINED_PHONE = re.compile(r"(?<=[/-])" + _PHONE_BODY)
 _DIGIT_GROUP = re.compile(r"\d+")
 _PHONE_CUES = re.compile(
     r"\b(?:phone|tel|telephone|mobile|mob|cell|call|ring|whatsapp|contact|fax|landline|sms|ph)\b",
@@ -107,10 +111,15 @@ def _phone_ok(piece: str, before: str) -> bool:
 
 def find_phones(text: str) -> list[Span]:
     spans = []
-    for m in _PHONE_CANDIDATE.finditer(text):
+    m = _PHONE_CANDIDATE.search(text)
+    while m:
         span = _best_phone_window(text, m.start(), m.group())
         if span:
             spans.append(span)
+            # The rest of the candidate can hold another number.
+            m = _JOINED_PHONE.match(text, span.end + 1) or _PHONE_CANDIDATE.search(text, span.end)
+        else:
+            m = _PHONE_CANDIDATE.search(text, m.end())
     return spans
 
 
@@ -138,7 +147,9 @@ def _best_phone_window(text: str, base: int, candidate: str) -> Span | None:
 
 # --- payment cards -------------------------------------------------------------
 
-_CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])")
+# No upper limit: the run can go on into an expiry date, a CVV or an amount.
+_CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,}(?![\w-])")
+_MAX_CARD_GROUPS = 5
 _CNIC_CUES = re.compile(r"\b(?:cnic|nicop|nic|identity\s+card|id\s+card|nadra)\b", re.I)
 _IMEI_CUE = re.compile(r"\bimei\b", re.I)
 
@@ -155,23 +166,40 @@ def _card_grouping_ok(raw: str) -> bool:
     return all(n == 4 for n in lengths[:-1]) and 1 <= lengths[-1] <= 4
 
 
+def _is_card(text: str, start: int, end: int) -> bool:
+    raw = text[start:end]
+    digits = re.sub(r"\D", "", raw)
+    if card_network(digits) is None:
+        return False
+    if not (_card_grouping_ok(raw) and luhn_valid(digits)):
+        return False
+    before = _line_before(text, start)
+    # IMEIs carry a Luhn digit too, and an unbroken 13-digit number after
+    # "CNIC" is an identity card number.
+    if _IMEI_CUE.search(before):
+        return False
+    return not (len(digits) == 13 and raw == digits and _CNIC_CUES.search(before))
+
+
 def find_cards(text: str) -> list[Span]:
+    """Card numbers, including ones with other figures beside them.
+
+    "4111 1111 1111 1111 12/27" arrives as one run of digits, so every stretch
+    of whole digit groups is tried, longest first.
+    """
     spans = []
     for m in _CARD_CANDIDATE.finditer(text):
-        raw = m.group()
-        digits = re.sub(r"\D", "", raw)
-        if card_network(digits) is None:
-            continue
-        if not (_card_grouping_ok(raw) and luhn_valid(digits)):
-            continue
-        before = _line_before(text, m.start())
-        # IMEIs carry a Luhn digit too, and an unbroken 13-digit number after
-        # "CNIC" is an identity card number.
-        if _IMEI_CUE.search(before):
-            continue
-        if len(digits) == 13 and raw == digits and _CNIC_CUES.search(before):
-            continue
-        spans.append(Span(m.start(), m.end(), "CARD"))
+        groups = [g.span() for g in _DIGIT_GROUP.finditer(text, m.start(), m.end())]
+        i = 0
+        while i < len(groups):
+            for j in range(min(i + _MAX_CARD_GROUPS, len(groups)), i, -1):
+                start, end = groups[i][0], groups[j - 1][1]
+                if _is_card(text, start, end):
+                    spans.append(Span(start, end, "CARD"))
+                    i = j
+                    break
+            else:
+                i += 1
     return spans
 
 

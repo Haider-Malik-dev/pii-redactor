@@ -82,6 +82,20 @@ def test_phone_recovered_from_a_greedy_candidate():
 
 
 @pytest.mark.parametrize(
+    "text",
+    [
+        "Mobile 07700 900123 07700 900456",
+        "Mobile 07700 900123/07700 900456",
+        "Mobile 07700 900123 / 07700 900456",
+        "Mobile 07700 900123 - 07700 900456",
+        "Mobile 07700 900123-07700 900456.",
+    ],
+)
+def test_two_phones_in_a_row_are_both_found(text):
+    assert texts(text, find_phones(text)) == ["07700 900123", "07700 900456"]
+
+
+@pytest.mark.parametrize(
     "number",
     ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "3782 822463 10005"],
 )
@@ -101,6 +115,23 @@ def test_cards(number):
 )
 def test_card_lookalikes_are_ignored(number):
     assert find_cards(f"Payment reference {number}.") == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Card 4111 1111 1111 1111 12/27, CVV 123", ["4111 1111 1111 1111"]),
+        ("Card 4111111111111111 12/27", ["4111111111111111"]),
+        ("Card 4111-1111-1111-1111 12/27", ["4111-1111-1111-1111"]),
+        ("Took 1250 4111 1111 1111 1111 today", ["4111 1111 1111 1111"]),
+        (
+            "Cards 4111 1111 1111 1111 5555 5555 5555 4444",
+            ["4111 1111 1111 1111", "5555 5555 5555 4444"],
+        ),
+    ],
+)
+def test_cards_next_to_other_digits(text, expected):
+    assert texts(text, find_cards(text)) == expected
 
 
 def test_imei_with_a_valid_luhn_digit_is_not_a_card():
