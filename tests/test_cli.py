@@ -1,4 +1,7 @@
 import json
+import os
+import subprocess
+import sys
 
 import pytest
 from typer.testing import CliRunner
@@ -41,6 +44,36 @@ def test_redact_then_restore_with_a_vault_file(tmp_path, note):
     assert result.stdout == "Wrote to sara.k@example.com about CLM-25-004512 and [CARD_1].\n"
     assert "Not in the vault: [CARD_1]" in result.stderr
     assert "Never used: [POLICY_1], [PHONE_1]" in result.stderr
+
+
+def _piped(*args, stdin=b""):
+    """Run the CLI in its own process, with the pipes Windows gives it by default."""
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    command = [sys.executable, "-m", "piiredact", *args]
+    return subprocess.run(command, input=stdin, capture_output=True, env=env)
+
+
+def test_piped_text_is_utf8_in_both_directions(tmp_path):
+    # "Ayesha" in Urdu is not in cp1252; the accent and the curly quote are, as other bytes.
+    text = "\u0639\u0627\u0626\u0634\u06c1 and Ren\u00e9e\u2019s brother, a@example.com\n"
+    vault, redacted = tmp_path / "vault.json", tmp_path / "redacted.txt"
+
+    done = _piped("redact", "-", "--ner", "off", "--vault", str(vault), stdin=text.encode())
+    assert done.returncode == 0, done.stderr.decode()
+    assert done.stdout.decode().splitlines() == [
+        text.replace("a@example.com", "[EMAIL_1]").rstrip()
+    ]
+
+    redacted.write_bytes(done.stdout)
+    done = _piped("restore", str(redacted), "--vault", str(vault))
+    assert done.returncode == 0, done.stderr.decode()
+    assert done.stdout.decode().splitlines() == [text.rstrip()]
+
+
+def test_stdin_that_is_not_utf8_is_reported():
+    done = _piped("redact", "-", "--ner", "off", stdin="Ren\u00e9e".encode("cp1252"))
+    assert done.returncode == 1
+    assert "could not read standard input" in done.stderr.decode()
 
 
 def test_redact_reads_stdin_and_prints_json():

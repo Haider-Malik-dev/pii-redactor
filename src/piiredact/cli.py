@@ -57,6 +57,15 @@ ConfigOption = Annotated[
 ]
 
 
+@app.callback()
+def _utf8_streams() -> None:
+    # On Windows, pipes and redirected files use the local code page by default. It can't
+    # hold every name, and `restore` reads files as UTF-8.
+    sys.stdin.reconfigure(encoding="utf-8-sig")
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
+
 @app.command()
 def redact(
     file: FileArgument,
@@ -192,12 +201,12 @@ def _settings(config: Path | None) -> Settings:
 
 
 def _read(file: str) -> str:
-    if file == "-":
-        return sys.stdin.read()
     try:
+        if file == "-":
+            return sys.stdin.read()
         return Path(file).read_text(encoding="utf-8-sig")  # tolerate a BOM
     except (OSError, UnicodeDecodeError) as exc:
-        _fail(f"could not read {file}: {exc}")
+        _fail(f"could not read {'standard input' if file == '-' else file}: {exc}")
 
 
 def _fail(message: str) -> NoReturn:
