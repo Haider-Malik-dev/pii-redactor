@@ -228,6 +228,13 @@ def test_custom_reference_patterns():
         ("Birth date 1979-03-03", ["1979-03-03"]),
         ("Ayesha, 14/03/1986 (DOB), called.", ["14/03/1986"]),
         ("DOB 02/03/1981, loss date 04/05/2025", ["02/03/1981"]),
+        ("DOB 14/03/86, loss date 04/05/25", ["14/03/86"]),
+        ("DOB: 14.3.86.", ["14.3.86"]),
+        ("DOB 14 Mar 86", ["14 Mar 86"]),
+        ("DOB: 14-Mar-1986", ["14-Mar-1986"]),
+        ("DOB: 14-MAR-86", ["14-MAR-86"]),
+        ('{"date_of_birth": "1986-03-14"}', ["1986-03-14"]),
+        ("Date-of-birth: 14/03/1986", ["14/03/1986"]),
     ],
 )
 def test_dob_with_cue(text, expected):
@@ -243,6 +250,9 @@ def test_dob_with_cue(text, expected):
         "Repair costs borne by the policyholder on 12/06/2025 will be refunded.",
         "DOB is on the form we sent you last month, and we spoke on 03/11/2025.",
         "DOB 45/45/1986",
+        "DOB 45/45/86",
+        "The incident happened on 14/03/25, and again on 14-Mar-25.",
+        "DOB on file. Sort code 20-04-77.",
     ],
 )
 def test_dates_that_are_not_dobs(text):

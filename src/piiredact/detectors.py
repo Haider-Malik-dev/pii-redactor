@@ -300,17 +300,20 @@ _MONTH = (
     r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 )
 _YEAR = r"(?:19|20)\d{2}"
+_SHORT_YEAR = rf"(?:{_YEAR}|\d{{2}})"  # 14/03/86
 _DATE = re.compile(
     r"(?<![\w/.-])(?:"
-    rf"(?P<a>\d{{1,2}})[/.-](?P<b>\d{{1,2}})[/.-]{_YEAR}"
+    rf"(?P<a>\d{{1,2}})[/.-](?P<b>\d{{1,2}})[/.-]{_SHORT_YEAR}"
     rf"|{_YEAR}-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}})"
-    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\.?,?\s+{_YEAR}"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\.?,?\s+{_SHORT_YEAR}"
+    rf"|\d{{1,2}}[/.-]{_MONTH}[/.-]{_SHORT_YEAR}"
     rf"|{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+{_YEAR}"
     r")(?![\w/-])",
     re.I,
 )
 _DOB_CUE = re.compile(
-    r"\b(?:d\.?\s?o\.?\s?b\b\.?|(?:date\s+of\s+birth|birth\s*date|birthday|born(?:\s+on)?)\b)",
+    r"\b(?:d\.?\s?o\.?\s?b\b\.?"
+    r"|(?:date[\s_-]+of[\s_-]+birth|birth[\s_-]*date|birthday|born(?:\s+on)?)\b)",
     re.I,
 )
 _DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
