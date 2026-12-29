@@ -188,6 +188,30 @@ def test_policy_and_claim_defaults_ignore_case():
     ]
 
 
+@pytest.mark.parametrize(
+    ("label", "number"),
+    [
+        ("PHONE", "+44\u00a07700\u00a0900123"),
+        ("PHONE", "0301\u20110001234"),
+        ("PHONE", "0301\u20130001234"),
+        ("CARD", "4111\u00a01111\u00a01111\u00a01111"),
+        ("CARD", "4111\u202f1111\u202f1111\u202f1111"),
+        ("IBAN", "GB82\u00a0WEST\u00a01234\u00a05698\u00a07654\u00a032"),
+        ("CNIC", "35202\u20130001234\u20135"),
+        ("DOB", "14\u201303\u20131986"),
+        ("POLICY", "MTR\u20112025\u20110048213"),
+    ],
+)
+def test_typographic_spaces_and_hyphens(label, number):
+    text = f"DOB, contact and payment: {number}."
+    assert [(s.label, s.text(text)) for s in RegexLayer().detect(text)] == [(label, number)]
+
+
+def test_dash_before_a_number_is_punctuation():
+    text = "Mobile \u20130301-0001234, or office\u2013020 7946 0123."
+    assert texts(text, RegexLayer().detect(text)) == ["0301-0001234", "020 7946 0123"]
+
+
 def test_custom_reference_patterns():
     layer = RegexLayer(DetectorConfig(policy_patterns=(r"\bZX\d{5}\b",), claim_patterns=()))
     text = "Policy ZX12345, claim CLM-25-004512."

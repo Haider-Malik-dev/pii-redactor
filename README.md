@@ -31,6 +31,9 @@ It detects:
 | `PERSON` | spaCy `en_core_web_sm` named entities, cleaned up with a few rules (optional) |
 | `ADDRESS` | A spaCy `Matcher` for the house number and street, extended over the town, postcode or sector that follows (optional) |
 
+Non-breaking spaces and typographic hyphens and dashes, which web pages and word
+processors put into numbers, are read as plain ones.
+
 spaCy is an extra. Without it, the regex types still work and names and
 addresses are left as they are.
 

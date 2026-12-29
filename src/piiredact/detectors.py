@@ -25,6 +25,27 @@ from piiredact.spans import Span
 # How far back (in characters, same line) to look for context words.
 CUE_WINDOW = 30
 
+# Web pages, PDFs and word processors put these where a person typed a space or a hyphen.
+_TYPOGRAPHIC = str.maketrans(
+    {
+        "\u00a0": " ",  # no-break space
+        "\u2007": " ",  # figure space
+        "\u2009": " ",  # thin space
+        "\u202f": " ",  # narrow no-break space
+        "\u2010": "-",  # hyphen
+        "\u2011": "-",  # non-breaking hyphen
+    }
+)
+# An en dash or minus sign is a hyphen only inside a number. After a word
+# ("Mobile \u2013 0301...") it is punctuation.
+_DASH_IN_NUMBER = re.compile(r"(?<=\d)[\u2012\u2013\u2212](?=\d)")
+
+
+def plain_separators(text: str) -> str:
+    """`text` with typographic spaces and hyphens as plain ones. Offsets stay the same."""
+    return _DASH_IN_NUMBER.sub("-", text.translate(_TYPOGRAPHIC))
+
+
 # --- email -------------------------------------------------------------------
 
 _EMAIL = re.compile(
@@ -342,6 +363,7 @@ class RegexLayer:
         self._claim = [re.compile(p, re.I) for p in self.config.claim_patterns]
 
     def detect(self, text: str) -> list[Span]:
+        text = plain_separators(text)
         return [
             *find_emails(text),
             *find_cards(text),
