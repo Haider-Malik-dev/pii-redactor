@@ -20,7 +20,7 @@ It detects:
 
 | Type | How |
 | --- | --- |
-| `EMAIL` | Regex |
+| `EMAIL` | Regex, with letters of any alphabet, apostrophes and accents |
 | `PHONE` | Pakistani, UK and North American formats, with and without country code; bare 10-digit numbers only next to a word like "phone" or "call" |
 | `CARD` | 13 to 19 digits, Luhn check, and a known network prefix and length |
 | `IBAN` | Grouped or compact, country length table, ISO 7064 mod-97 check |

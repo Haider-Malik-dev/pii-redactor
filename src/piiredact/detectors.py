@@ -9,6 +9,7 @@ confuse with other numbers need a context word nearby.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterable
 
 from piiredact.checksums import (
@@ -48,14 +49,33 @@ def plain_separators(text: str) -> str:
 
 # --- email -------------------------------------------------------------------
 
-_EMAIL = re.compile(
-    r"(?<![\w.%+-])[A-Za-z0-9][A-Za-z0-9._%+-]*@"
-    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}(?![\w-])"
+_EMAIL_DOMAIN = re.compile(
+    r"@(?:[^\W_](?:[\w-]*[^\W_])?\.)+(?:xn--[A-Za-z0-9-]+|[A-Za-z]{2,}|[^\W\d_]{2,})"
 )
+_EMAIL_MARKS = "._%+-'\u2019"  # beside letters and digits of any alphabet
 
 
 def find_emails(text: str) -> list[Span]:
-    return [Span(m.start(), m.end(), "EMAIL") for m in _EMAIL.finditer(text)]
+    spans = []
+    end = 0
+    for m in _EMAIL_DOMAIN.finditer(text):
+        # Read the part before the @ backwards, so that none of it is left in the text.
+        start = m.start()
+        while start > end and _in_email_name(text[start - 1]):
+            start -= 1
+        # Quotes, a bullet or Markdown emphasis in front are not part of the address.
+        while start < m.start() and not text[start].isalnum():
+            start += 1
+        if start < m.start():
+            end = m.end()
+            spans.append(Span(start, end, "EMAIL"))
+    return spans
+
+
+def _in_email_name(char: str) -> bool:
+    if char.isalnum() or char in _EMAIL_MARKS:
+        return True
+    return unicodedata.category(char).startswith("M")  # an accent or vowel sign of its own
 
 
 # --- phone numbers (Pakistan, UK, North America) -------------------------------

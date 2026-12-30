@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from piiredact.config import DetectorConfig
@@ -23,6 +25,55 @@ def test_email():
         "ayesha.siddiqui82@example.com",
         "claims@crescent-mutual.example",
     ]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "siobhan.o'brien@example.com",
+        "siobhan.o\u2019brien@example.com",  # the apostrophe a word processor puts in
+        "jos\u00e9.garcia@example.com",
+        "jose\u0301.garcia@example.com",  # e and a separate accent, as in many PDFs
+        "m\u00fcller@b\u00fccher.example",
+        "\u0639\u0627\u0626\u0634\u06c1@example.com",
+        "\u0930\u0940\u0928\u093e@example.com",  # Hindi, where vowels are marks
+        "sara_k+claims@example.com",
+        "sara@xn--bcher-kva.example",
+    ],
+)
+def test_email_is_found_whole(address):
+    text = f"Write to {address}, please."
+    assert texts(text, find_emails(text)) == [address]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "_sara@example.com_",
+        "**sara@example.com**",
+        "'sara@example.com'",
+        "Email -sara@example.com",
+        "mailto:sara@example.com?subject=claim",
+        "sara@example.com-Mobile",
+        "Email:sara@example.com\u5bc4\u4fe1",
+    ],
+)
+def test_email_next_to_other_marks(text):
+    assert texts(text, find_emails(text)) == ["sara@example.com"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Follow @sara.example on the forum", "Paid 2 @ 14.50 each", "v2@1.4.0", "'@example.com"],
+)
+def test_an_at_sign_alone_is_not_an_email(text):
+    assert find_emails(text) == []
+
+
+def test_long_runs_do_not_stall_the_email_search():
+    started = time.perf_counter()
+    assert find_emails("a.-" * 60_000 + " " + "@a.b" * 40_000) == []
+    assert time.perf_counter() - started < 5
 
 
 @pytest.mark.parametrize(
