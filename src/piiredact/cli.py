@@ -91,6 +91,8 @@ def redact(
     """Print FILE with every detected value replaced by a placeholder."""
     if append and vault is None:
         _fail("--append needs --vault")
+    if vault is not None and vault.exists() and Path(file).exists() and vault.samefile(file):
+        _fail(f"--vault {vault} is the text itself and would be overwritten")
     settings = _settings(config)
     try:
         redactor = Redactor.from_settings(settings, ner.value if ner else None)

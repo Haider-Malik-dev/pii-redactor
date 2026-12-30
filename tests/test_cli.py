@@ -105,6 +105,16 @@ def test_redact_reads_stdin_and_prints_json():
     assert NOTE[first["start"] : first["end"]] == "CLM-25-004512"
 
 
+def test_the_vault_never_replaces_the_text(note, monkeypatch):
+    monkeypatch.chdir(note.parent)
+    for vault in ("note.txt", str(note)):
+        result = runner.invoke(cli.app, ["redact", "note.txt", "--ner", "off", "--vault", vault])
+        assert (result.exit_code, "would be overwritten" in result.stderr) == (1, True)
+    assert note.read_text(encoding="utf-8") == NOTE
+    result = runner.invoke(cli.app, ["redact", "none.txt", "--ner", "off", "--vault", "note.txt"])
+    assert "could not read none.txt" in result.stderr
+
+
 def test_redact_warns_when_output_cannot_be_restored(note):
     result = runner.invoke(cli.app, ["redact", str(note), "--ner", "off"])
     assert result.exit_code == 0
