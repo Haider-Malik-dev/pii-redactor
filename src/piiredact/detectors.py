@@ -97,6 +97,8 @@ _NOT_PHONE_CUES = re.compile(
     re.I,
 )
 _PK_NATIONAL = re.compile(r"3[0-4]\d{8}|(?:21|42)\d{8}|(?:22|41|51|52|61|81|91)\d{7}")
+# The landlines of all other areas: 055-3001234, 0992-300123.
+_PK_LANDLINE = re.compile(r"[24-9]\d{8}")
 _UK_NATIONAL = re.compile(r"[1237]\d{9}|1\d{8}")
 _NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
 
@@ -119,30 +121,35 @@ def _nearest_cue(before: str) -> str | None:
 def _international_ok(digits: str) -> bool:
     if digits.startswith("1"):
         return len(digits) == 11 and bool(_NANP.fullmatch(digits[1:]))
-    for code, national in (("44", _UK_NATIONAL), ("92", _PK_NATIONAL)):
+    for code, formats in (("44", [_UK_NATIONAL]), ("92", [_PK_NATIONAL, _PK_LANDLINE])):
         if digits.startswith(code):
             rest = digits[len(code) :]
             # "+44 (0)20 ..." keeps the trunk zero in brackets.
             rest = rest[1:] if rest.startswith("0") else rest
-            return bool(national.fullmatch(rest))
+            return any(national.fullmatch(rest) for national in formats)
     return False
 
 
 def _phone_ok(piece: str, before: str) -> bool:
+    digits = "".join(_DIGIT_GROUP.findall(piece))
+    if piece.startswith("+"):  # no account or order number has one
+        return _international_ok(digits)
     cue = _nearest_cue(before)
     if cue == "other":
         return False
-    digits = "".join(_DIGIT_GROUP.findall(piece))
+    groups = [len(g) for g in _DIGIT_GROUP.findall(piece)]
     if piece.startswith("00"):
         return _international_ok(digits[2:])
-    if piece.startswith("+"):
-        return _international_ok(digits)
     if digits.startswith("0"):
         national = digits[1:]
-        return bool(_UK_NATIONAL.fullmatch(national) or _PK_NATIONAL.fullmatch(national))
+        if _UK_NATIONAL.fullmatch(national) or _PK_NATIONAL.fullmatch(national):
+            return True
+        # Almost any ten digits fit the rest, so the area code has to stand apart, and
+        # the number must not end in a pair like an IBAN printed in fours.
+        apart = len(groups) > 1 and groups[0] in (3, 4) and min(groups) >= 3
+        return bool(_PK_LANDLINE.fullmatch(national)) and (apart or cue == "phone")
     # No international or trunk prefix: only North American numbers qualify,
     # and only in their usual 3-3-4 grouping unless a phone word is nearby.
-    groups = [len(g) for g in _DIGIT_GROUP.findall(piece)]
     if groups and groups[0] == 1 and digits.startswith("1"):
         groups, digits = groups[1:], digits[1:]
     if not _NANP.fullmatch(digits):

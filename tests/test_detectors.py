@@ -85,6 +85,10 @@ def test_long_runs_do_not_stall_the_email_search():
         "03010001234",
         "042-30001234",
         "051-3001234",
+        "055-3001234",
+        "(071) 3001234",
+        "0992 300123",
+        "+92 55 3001234",
         # UK (Ofcom drama ranges)
         "07700 900123",
         "+44 7700 900123",
@@ -116,10 +120,23 @@ def test_phone_formats(number):
         "Sort code 20-45-77.",
         "Bare digits 2025550147 with no phone word.",
         "The excess is 250 and the premium 1200.",
+        "Printed as 3704 0044 0532 0130 00 on the card.",
     ],
 )
 def test_phone_lookalikes_are_ignored(text):
     assert find_phones(text) == []
+
+
+@pytest.mark.parametrize("cue", ["Account holder", "Order", "Ref", "Invoice contact"])
+@pytest.mark.parametrize("number", ["+44 7700 900123", "+92 301 0001234", "+1 202 555 0147"])
+def test_a_plus_sign_makes_it_a_phone_whatever_comes_before(cue, number):
+    text = f"{cue} {number}"
+    assert texts(text, find_phones(text)) == [number]
+
+
+def test_ten_digits_of_a_small_landline_need_a_phone_word():
+    text = "Batch 0553001234 was shipped, tel 0553001234."
+    assert [s.start for s in find_phones(text)] == [text.rindex("0553001234")]
 
 
 def test_bare_ten_digits_count_with_a_phone_word():

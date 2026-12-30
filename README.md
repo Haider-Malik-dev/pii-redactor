@@ -466,8 +466,9 @@ spaCy and the model, runs the full suite and `piiredact eval --ner on`.
   27 of 169 cases. First names on their own are the most common miss.
 - Phone detection covers Pakistani, UK and North American formats only. Other
   countries' numbers, and unusual spacing within the supported formats, are not
-  detected. The cue check that rejects account and reference numbers only looks
-  30 characters back on the same line.
+  detected. A number after a word like "account" or "order" is taken for a
+  reference unless it starts with a plus sign. That check only looks 30 characters
+  back on the same line.
 - Dates of birth are found only after a cue word. "Born last year and on DATE"
   is wrongly accepted, and a date of birth with no cue ("Ahmed, 14/03/1986") is
   missed by design.
