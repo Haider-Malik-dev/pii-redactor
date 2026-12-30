@@ -330,6 +330,9 @@ def test_custom_reference_patterns():
         ("Ayesha, 14/03/1986 (DOB), called.", ["14/03/1986"]),
         ("DOB 02/03/1981, loss date 04/05/2025", ["02/03/1981"]),
         ("DOB 14/03/86, loss date 04/05/25", ["14/03/86"]),
+        ("DOB:\n14/03/1986\nMobile:", ["14/03/1986"]),
+        ("Date of birth\r\n\r\n  14 March 1986", ["14 March 1986"]),
+        ("My son was born on\n14/03/1986 in Leeds.", ["14/03/1986"]),
         ("DOB: 14.3.86.", ["14.3.86"]),
         ("DOB 14 Mar 86", ["14 Mar 86"]),
         ("DOB: 14-Mar-1986", ["14-Mar-1986"]),
@@ -354,6 +357,8 @@ def test_dob_with_cue(text, expected):
         "DOB 45/45/86",
         "The incident happened on 14/03/25, and again on 14-Mar-25.",
         "DOB on file. Sort code 20-04-77.",
+        "DOB: on file\n14/03/2025 collision on the M62",
+        "This is where she was born.\n14/03/2025 collision on the M62",
     ],
 )
 def test_dates_that_are_not_dobs(text):

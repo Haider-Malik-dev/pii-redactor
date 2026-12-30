@@ -27,7 +27,7 @@ It detects:
 | `SSN` | `AAA-GG-SSSS`, or spaced or unbroken next to "SSN"; rejects area 000, 666 and 900-999, group 00 and serial 0000 |
 | `CNIC` | Pakistani `#####-#######-#`, or spaced or unbroken next to "CNIC"; first digit must be a province code (1-7) |
 | `POLICY`, `CLAIM` | Patterns from a TOML file; defaults in `examples/piiredact.toml` |
-| `DOB` | A date (`14/03/1986`, `14/03/86`, `14-Mar-1986`, `March 14, 1986`) only counts if "DOB", "date of birth", "born" or similar sits shortly before it, in the same sentence |
+| `DOB` | A date (`14/03/1986`, `14/03/86`, `14-Mar-1986`, `March 14, 1986`) only counts if "DOB", "date of birth", "born" or similar sits shortly before it, in the same sentence or at the end of the line above |
 | `PERSON` | spaCy `en_core_web_sm` named entities, cleaned up with a few rules (optional) |
 | `ADDRESS` | A spaCy `Matcher` for the house number and street, extended over the town, postcode or sector that follows (optional) |
 

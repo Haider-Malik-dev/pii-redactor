@@ -348,6 +348,8 @@ _DOB_CUE = re.compile(
 )
 _DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
 _SENTENCE_BREAK = re.compile(r"[.!?](?:\s|$)|\n")
+# Nothing but a line break between them: a form with the date below its label, or a wrapped line.
+_NEXT_LINE = re.compile(r"\s*[:|-]?\s*")
 
 
 def _plausible(m: re.Match[str]) -> bool:
@@ -362,9 +364,10 @@ def _plausible(m: re.Match[str]) -> bool:
 def find_dobs(text: str, window: int) -> list[Span]:
     """Dates with a birth cue ("DOB", "date of birth", "born") just before them.
 
-    The cue must be within `window` characters, in the same sentence, and with
-    no other date in between, so "DOB 02/03/1981, loss date 04/05/2025" only
-    marks the first date. A trailing "(DOB)" also counts.
+    The cue must be within `window` characters, in the same sentence or right
+    at the end of the line above, and with no other date in between, so "DOB
+    02/03/1981, loss date 04/05/2025" only marks the first date. A trailing
+    "(DOB)" also counts.
     """
     spans = []
     previous_end = 0
@@ -375,7 +378,10 @@ def find_dobs(text: str, window: int) -> list[Span]:
             continue
         before = text[lo : m.start()]
         cues = list(_DOB_CUE.finditer(before))
-        cue_ok = bool(cues) and not _SENTENCE_BREAK.search(before[cues[-1].end() :])
+        between = before[cues[-1].end() :] if cues else ""
+        cue_ok = bool(cues) and (
+            _NEXT_LINE.fullmatch(between) is not None or not _SENTENCE_BREAK.search(between)
+        )
         if cue_ok or _DOB_AFTER.match(text, m.end()):
             spans.append(Span(m.start(), m.end(), "DOB"))
     return spans
