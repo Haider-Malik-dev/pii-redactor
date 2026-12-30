@@ -152,7 +152,7 @@ piiredact serve         [--host 127.0.0.1] [--port 8000]
 ```
 
 `FILE` can be `-` for standard input. Text is read and written as UTF-8, also through
-pipes and redirects on Windows. `--json` prints the redacted text, the vault and every
+pipes and redirects on Windows, and keeps its line ends. `--json` prints the redacted text, the vault and every
 entity with its offsets in the original text. `--ner auto` (the default) uses spaCy if it
 and the model are installed, and logs a warning if they aren't; `--ner on` fails instead.
 

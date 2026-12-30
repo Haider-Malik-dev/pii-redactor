@@ -70,6 +70,25 @@ def test_piped_text_is_utf8_in_both_directions(tmp_path):
     assert done.stdout.decode().splitlines() == [text.rstrip()]
 
 
+@pytest.mark.parametrize("source", ["-", "note.txt"])
+def test_windows_line_ends_are_kept_and_counted(tmp_path, source):
+    text = "Dear team,\r\n\r\ncall 0301-0001234\r\nor a@example.com\n"
+    raw = text.encode()
+    (tmp_path / "note.txt").write_bytes(raw)
+    file = source if source == "-" else str(tmp_path / source)
+    vault, redacted = tmp_path / "vault.json", tmp_path / "redacted.txt"
+
+    args = ("redact", file, "--ner", "off")
+    payload = json.loads(_piped(*args, "--json", stdin=raw).stdout)
+    assert [text[e["start"] : e["end"]] for e in payload["entities"]] == [
+        "0301-0001234",
+        "a@example.com",
+    ]
+    redacted.write_bytes(_piped(*args, "--vault", str(vault), stdin=raw).stdout)
+    assert redacted.read_bytes() == b"Dear team,\r\n\r\ncall [PHONE_1]\r\nor [EMAIL_1]\n"
+    assert _piped("restore", str(redacted), "--vault", str(vault)).stdout == raw
+
+
 def test_stdin_that_is_not_utf8_is_reported():
     done = _piped("redact", "-", "--ner", "off", stdin="Ren\u00e9e".encode("cp1252"))
     assert done.returncode == 1

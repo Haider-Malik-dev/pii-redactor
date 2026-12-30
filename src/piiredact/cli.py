@@ -60,9 +60,10 @@ ConfigOption = Annotated[
 @app.callback()
 def _utf8_streams() -> None:
     # On Windows, pipes and redirected files use the local code page by default. It can't
-    # hold every name, and `restore` reads files as UTF-8.
-    sys.stdin.reconfigure(encoding="utf-8-sig")
-    sys.stdout.reconfigure(encoding="utf-8")
+    # hold every name, and `restore` reads files as UTF-8. Line ends go through unchanged, so
+    # that the offsets fit the file and a restored text ends its lines as before.
+    sys.stdin.reconfigure(encoding="utf-8-sig", newline="")
+    sys.stdout.reconfigure(encoding="utf-8", newline="")
     sys.stderr.reconfigure(encoding="utf-8")
 
 
@@ -234,7 +235,8 @@ def _read(file: str) -> str:
     try:
         if file == "-":
             return sys.stdin.read()
-        return Path(file).read_text(encoding="utf-8-sig")  # tolerate a BOM
+        with Path(file).open(encoding="utf-8-sig", newline="") as f:  # tolerate a BOM
+            return f.read()
     except (OSError, UnicodeDecodeError) as exc:
         _fail(f"could not read {'standard input' if file == '-' else file}: {exc}")
 

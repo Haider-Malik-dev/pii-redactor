@@ -64,6 +64,7 @@ class Redactor:
         return cls(settings.detector_config(), ner)
 
     def detect(self, text: str) -> list[Span]:
+        text = _plain_line_ends(text)
         spans = self.regex.detect(text)
         if self.ner is not None:
             spans.extend(self.ner.detect(text))
@@ -71,6 +72,7 @@ class Redactor:
 
     def detect_many(self, texts: Sequence[str]) -> list[list[Span]]:
         """`detect` for a batch; lets the NER layer batch its own work."""
+        texts = [_plain_line_ends(t) for t in texts]
         found = [self.regex.detect(t) for t in texts]
         if self.ner is not None:
             batch = getattr(self.ner, "detect_many", None)
@@ -106,6 +108,11 @@ class Redactor:
             cursor = span.end
         out.append(text[cursor:])
         return Redaction("".join(out), vault, entities)
+
+
+def _plain_line_ends(text: str) -> str:
+    """Windows line ends as a space and a newline, which leaves every offset where it was."""
+    return text.replace("\r\n", " \n")
 
 
 def restore(text: str, vault: Vault, on_unknown: OnUnknown = "keep") -> Restoration:

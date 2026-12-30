@@ -1,6 +1,9 @@
+import re
+
 import pytest
 
 from piiredact.redactor import Redactor, UnknownPlaceholderError, restore
+from piiredact.spans import Span
 from piiredact.vault import Vault
 from tests.fakes import FixedDetector
 
@@ -172,6 +175,22 @@ def test_detect_many_matches_detect_for_detectors_without_batching():
     redactor = Redactor(ner=FixedDetector("PERSON", "Bilal Ahmed"))
     texts = ["Bilal Ahmed, DOB 14/03/1986.", "No personal data here.", EMAIL_TEXT]
     assert redactor.detect_many(texts) == [redactor.detect(t) for t in texts]
+
+
+class LineDetector:
+    """Finds whole lines, the way the name and address rules look for the end of one."""
+
+    def detect(self, text):
+        return [
+            Span(*m.span(1), "PERSON", "ner") for m in re.finditer(r"(?m)^Name: (\w+) *$", text)
+        ]
+
+
+def test_windows_line_ends_look_like_any_other_to_the_detectors():
+    text = "Name: Bilal\r\nDOB:\r\n14/03/1986\r\n"
+    redactor = Redactor(ner=LineDetector())
+    assert redactor.redact(text).text == "Name: [PERSON_1]\r\nDOB:\r\n[DOB_1]\r\n"
+    assert redactor.detect_many([text]) == [redactor.detect(text)]
 
 
 def test_redact_can_reuse_spans_from_detection():
