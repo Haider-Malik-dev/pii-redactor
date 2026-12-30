@@ -4,6 +4,10 @@ from piiredact.redactor import Redactor, UnknownPlaceholderError, restore
 from piiredact.vault import Vault
 from tests.fakes import FixedDetector
 
+URDU = {ord("0") + n: 0x06F0 + n for n in range(10)}
+ARABIC = {ord("0") + n: 0x0660 + n for n in range(10)}
+FULL_WIDTH = {ord("0") + n: 0xFF10 + n for n in range(10)}
+
 EMAIL_TEXT = (
     "Claim CLM-25-004512 on policy MTR-2025-0048213.\n"
     "DOB: 14/03/1986. Mobile 0301-0001234, email bilal.ahmed@example.com.\n"
@@ -116,6 +120,30 @@ def test_an_address_with_a_phone_number_in_it_is_still_redacted():
     assert result.text == "He lives at [ADDRESS_1], [PHONE_1], [ADDRESS_2]."
     assert restore(result.text, result.vault).text == text
     assert redactor.detect_many([text]) == [redactor.detect(text)]
+
+
+@pytest.mark.parametrize(
+    ("label", "number"),
+    [
+        ("PHONE", "0301-0001234".translate(URDU)),
+        ("CNIC", "35202-0001234-5".translate(URDU)),
+        ("DOB", "14/03/1986".translate(URDU)),
+        ("CARD", "4111 1111 1111 1111".translate(ARABIC)),
+        ("SSN", "219-09-9999".translate(FULL_WIDTH)),
+    ],
+)
+def test_digits_of_other_alphabets(label, number):
+    text = f"DOB {number}."
+    result = Redactor().redact(text)
+    assert (result.text, restore(result.text, result.vault).text) == (f"DOB [{label}_1].", text)
+
+
+def test_different_numbers_in_other_digits_do_not_share_a_placeholder():
+    first, second = "4111 1111 1111 1111", "5555 5555 5555 4444"
+    text = f"{first.translate(URDU)} or {second.translate(URDU)}"
+    result = Redactor().redact(f"{text}, that is {first}")
+    assert result.text == "[CARD_1] or [CARD_2], that is [CARD_1]"
+    assert result.vault.value_of("[CARD_2]") == second.translate(URDU)
 
 
 def test_detect_many_matches_detect_for_detectors_without_batching():

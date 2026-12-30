@@ -3,6 +3,14 @@
 from __future__ import annotations
 
 import re
+import unicodedata
+
+# The digits of every other alphabet as 0-9: \u06f3 in Urdu, \u0663 in Arabic, \uff13 in full width.
+ASCII_DIGITS = {
+    code: str(digit)
+    for code in range(128, 0x20000)
+    if (digit := unicodedata.decimal(chr(code), None)) is not None
+}
 
 # ISO 13616 lengths for the countries most likely to show up in UK, EU,
 # Gulf and Pakistani insurance mail. An IBAN from a country not listed here

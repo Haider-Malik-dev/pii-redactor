@@ -32,7 +32,8 @@ It detects:
 | `ADDRESS` | A spaCy `Matcher` for the house number and street, extended over the town, postcode or sector that follows (optional) |
 
 Non-breaking spaces and typographic hyphens and dashes, which web pages and word
-processors put into numbers, are read as plain ones.
+processors put into numbers, are read as plain ones. So are the digits of other
+alphabets, such as a phone number typed in Urdu as `۰۳۰۱-۰۰۰۱۲۳۴`.
 
 spaCy is an extra. Without it, the regex types still work and names and
 addresses are left as they are.
@@ -403,7 +404,7 @@ kind of value was there, which it needs to write a sensible reply ("we'll email
 you at [EMAIL_1]"). One placeholder per distinct value lets it see that two
 mentions are the same person or card. Values are normalised before comparison:
 digits and letters only for phones, cards, IBANs, SSNs and CNICs, so
-`0301-0001234` and `03010001234` share a placeholder; case and spaces are folded
+`0301-0001234`, `03010001234` and `۰۳۰۱-۰۰۰۱۲۳۴` share a placeholder; case and spaces are folded
 for names and addresses. Numbering restarts with every request, so placeholders
 mean nothing outside it and can't be linked across requests.
 
