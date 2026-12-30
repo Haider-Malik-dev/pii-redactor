@@ -225,6 +225,32 @@ def test_iban_is_cut_at_the_country_length():
     assert texts(text, find_ibans(text)) == ["GB82 WEST 1234 5698 7654 32"]
 
 
+@pytest.mark.parametrize(
+    "iban",
+    [
+        "gb82 west 1234 5698 7654 32",
+        "Gb82West12345698765432",
+        "GB82-WEST-1234-5698-7654-32",
+        "de89370400440532013000",
+    ],
+)
+def test_iban_in_lower_case_or_with_hyphens(iban):
+    text = f"My iban is {iban}, thanks."
+    assert texts(text, find_ibans(text)) == [iban]
+
+
+@pytest.mark.parametrize("between", [" ", "  ", " / ", ", ", "\n", " and "])
+def test_two_ibans_in_a_row_are_both_found(between):
+    first, second = "GB82 WEST 1234 5698 7654 32", "DE89 3704 0044 0532 0130 00"
+    text = f"Old and new: {first}{between}{second}"
+    assert texts(text, find_ibans(text)) == [first, second]
+
+
+def test_iban_after_something_shaped_like_one():
+    text = "Ref AT12 3456 7890 GB82 WEST 1234 5698 7654 32"
+    assert texts(text, find_ibans(text)) == ["GB82 WEST 1234 5698 7654 32"]
+
+
 def test_iban_with_bad_check_digits_is_ignored():
     assert find_ibans("IBAN GB28 WEST 1234 5698 7654 32") == []
 
@@ -241,6 +267,13 @@ def test_invalid_ssn_area_is_ignored():
 def test_cnic():
     text = "CNIC 35202-1234567-1. NIC 3520212345673.\nOrder 4210112345671."
     assert texts(text, find_cnics(text)) == ["35202-1234567-1", "3520212345673"]
+
+
+@pytest.mark.parametrize("number", ["35202 0001234 5", "35202 0001234-5"])
+def test_spaced_cnic_needs_the_word(number):
+    text = f"CNIC no. {number}"
+    assert texts(text, find_cnics(text)) == [number]
+    assert find_cnics(f"Batch {number}") == []
 
 
 def test_cnic_with_bad_province_is_ignored():

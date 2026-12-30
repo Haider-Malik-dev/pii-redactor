@@ -253,29 +253,30 @@ def find_cards(text: str) -> list[Span]:
 
 # --- IBAN ------------------------------------------------------------------------
 
-_IBAN_CANDIDATE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){10,30}")
+_IBAN_START = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}")
+_IBAN_CHAR = re.compile(r"[ -]?([A-Za-z0-9])")
 
 
 def find_ibans(text: str) -> list[Span]:
+    """IBANs in either case, compact or with single spaces or hyphens.
+
+    Each one is read up to its country's length, so an upper-case word or a second
+    IBAN can follow.
+    """
     spans = []
-    for m in _IBAN_CANDIDATE.finditer(text):
-        raw = m.group()
-        expected = IBAN_LENGTHS.get(raw[:2])
-        if expected is None:
-            continue
-        # The candidate can run on into a following upper-case word; cut it
-        # at the country's IBAN length.
-        compact, end = [], None
-        for i, ch in enumerate(raw):
-            if ch != " ":
-                compact.append(ch)
-                if len(compact) == expected:
-                    end = i + 1
-                    break
-        if end is None or (end < len(raw) and raw[end] != " "):
-            continue
-        if iban_valid("".join(compact)):
-            spans.append(Span(m.start(), m.start() + end, "IBAN"))
+    start = _IBAN_START.search(text)
+    while start:
+        expected = IBAN_LENGTHS.get(start.group()[:2].upper(), 0)
+        end, compact = start.end(), start.group()
+        while len(compact) < expected and (char := _IBAN_CHAR.match(text, end)):
+            compact += char.group(1)
+            end = char.end()
+        whole = len(compact) == expected and not text[end : end + 1].isalnum()
+        if whole and iban_valid(compact.upper()):
+            spans.append(Span(start.start(), end, "IBAN"))
+        else:
+            end = start.end()
+        start = _IBAN_START.search(text, end)
     return spans
 
 
@@ -283,7 +284,7 @@ def find_ibans(text: str) -> list[Span]:
 
 _SSN = re.compile(r"(?<![\w-])(\d{3})([- ]?)(\d{2})\2(\d{4})(?![\w-])")
 _SSN_CUES = re.compile(r"\b(?:ssn|social\s+security|ss#)", re.I)
-_CNIC = re.compile(r"(?<![\w-])(\d{5})(-?)(\d{7})\2(\d)(?![\w-])")
+_CNIC = re.compile(r"(?<![\w-])(\d{5})([- ]?)(\d{7})([- ]?)(\d)(?![\w-])")
 
 
 def find_ssns(text: str) -> list[Span]:
@@ -302,10 +303,12 @@ def find_ssns(text: str) -> list[Span]:
 def find_cnics(text: str) -> list[Span]:
     spans = []
     for m in _CNIC.finditer(text):
-        first, sep, middle, last = m.groups()
+        first, sep, middle, sep2, last = m.groups()
         if not cnic_valid(first + middle + last):
             continue
-        if sep != "-" and not _CNIC_CUES.search(_line_before(text, m.start())):
+        # Dashed 5-7-1 is distinctive; any other way of writing it needs "CNIC" nearby.
+        dashed = sep == sep2 == "-"
+        if not dashed and not _CNIC_CUES.search(_line_before(text, m.start())):
             continue
         spans.append(Span(m.start(), m.end(), "CNIC"))
     return spans

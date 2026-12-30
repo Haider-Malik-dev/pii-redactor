@@ -23,9 +23,9 @@ It detects:
 | `EMAIL` | Regex, with letters of any alphabet, apostrophes and accents |
 | `PHONE` | Pakistani, UK and North American formats, with and without country code; bare 10-digit numbers only next to a word like "phone" or "call" |
 | `CARD` | 13 to 19 digits, Luhn check, and a known network prefix and length |
-| `IBAN` | Grouped or compact, country length table, ISO 7064 mod-97 check |
+| `IBAN` | Compact, or grouped with spaces or hyphens, in upper or lower case; country length table, ISO 7064 mod-97 check |
 | `SSN` | `AAA-GG-SSSS`, or spaced or unbroken next to "SSN"; rejects area 000, 666 and 900-999, group 00 and serial 0000 |
-| `CNIC` | Pakistani `#####-#######-#`, or unbroken 13 digits next to "CNIC"; first digit must be a province code (1-7) |
+| `CNIC` | Pakistani `#####-#######-#`, or spaced or unbroken next to "CNIC"; first digit must be a province code (1-7) |
 | `POLICY`, `CLAIM` | Patterns from a TOML file; defaults in `examples/piiredact.toml` |
 | `DOB` | A date (`14/03/1986`, `14/03/86`, `14-Mar-1986`, `March 14, 1986`) only counts if "DOB", "date of birth", "born" or similar sits shortly before it, in the same sentence |
 | `PERSON` | spaCy `en_core_web_sm` named entities, cleaned up with a few rules (optional) |
