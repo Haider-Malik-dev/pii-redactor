@@ -120,12 +120,25 @@ vault file maps each placeholder to its original:
 `piiredact restore reply.txt --vault note.vault.json` puts the values back.
 `python -m piiredact` works the same as the `piiredact` command.
 
+When several texts belong together, such as a note and the emails about it, add `--append`.
+It continues the mapping in the vault file instead of replacing it, so the same value keeps
+its placeholder and one vault restores every reply:
+
+```bash
+echo "Please copy sara@example.com and bilal.ahmed@example.com on the reply." |
+    piiredact redact - --vault note.vault.json --append
+```
+
+```
+Please copy [EMAIL_2] and [EMAIL_1] on the reply.
+```
+
 ## Usage
 
 ### CLI
 
 ```
-piiredact redact FILE   [--vault OUT.json] [--ner auto|on|off] [--config FILE] [--json]
+piiredact redact FILE   [--vault OUT.json] [--append] [--ner auto|on|off] [--config FILE] [--json]
 piiredact restore FILE  --vault VAULT.json [--on-unknown keep|remove|raise]
 piiredact eval          [--docs 300] [--seed 7] [--corpus FILE.jsonl] [--match exact|overlap] [--ner auto|on|off]
 piiredact corpus OUT.jsonl [--docs 300] [--seed 7]

@@ -73,6 +73,14 @@ def redact(
         Path | None,
         typer.Option(help="Write the placeholder-to-value mapping here (it holds the originals)."),
     ] = None,
+    append: Annotated[
+        bool,
+        typer.Option(
+            "--append",
+            help="Continue the mapping already in --vault, so a value keeps its placeholder "
+            "across files.",
+        ),
+    ] = False,
     ner: NerOption = None,
     config: ConfigOption = None,
     as_json: Annotated[
@@ -80,12 +88,18 @@ def redact(
     ] = False,
 ) -> None:
     """Print FILE with every detected value replaced by a placeholder."""
+    if append and vault is None:
+        _fail("--append needs --vault")
     settings = _settings(config)
     try:
         redactor = Redactor.from_settings(settings, ner.value if ner else None)
     except (ConfigError, NerUnavailable) as exc:
         _fail(str(exc))
-    result = redactor.redact(_read(file))
+    earlier = _read_vault(vault) if append and vault.exists() else None
+    try:
+        result = redactor.redact(_read(file), earlier)
+    except VaultError as exc:  # its second half is advice for Python callers
+        _fail(str(exc).partition(";")[0])
     if vault is not None:
         try:
             vault.write_text(json.dumps(result.vault.to_dict(), indent=2), encoding="utf-8")
@@ -115,10 +129,10 @@ def restore_command(
     ] = OnUnknown.keep,
 ) -> None:
     """Print FILE with placeholders replaced by the values in the vault."""
+    mapping = _read_vault(vault)
     try:
-        mapping = json.loads(vault.read_text(encoding="utf-8"))
-        result = restore(_read(file), Vault.from_dict(mapping), on_unknown.value)
-    except (ValueError, VaultError, UnknownPlaceholderError) as exc:
+        result = restore(_read(file), mapping, on_unknown.value)
+    except UnknownPlaceholderError as exc:
         _fail(str(exc))
     typer.echo(result.text, nl=not result.text.endswith("\n"))
     if result.unknown:
@@ -204,6 +218,16 @@ def _settings(config: Path | None) -> Settings:
     except ConfigError as exc:
         _fail(str(exc))
     return replace(settings, config_path=config) if config else settings
+
+
+def _read_vault(path: Path) -> Vault:
+    try:
+        mapping = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(mapping, dict):
+            raise VaultError("not a JSON object of placeholders and values")
+        return Vault.from_dict(mapping)
+    except (OSError, ValueError) as exc:  # VaultError is a ValueError
+        _fail(f"could not read {path}: {exc}")
 
 
 def _read(file: str) -> str:

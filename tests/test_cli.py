@@ -165,3 +165,36 @@ def test_a_vault_or_corpus_that_cannot_be_written_is_reported(tmp_path, note):
         assert result.exit_code == 1
         assert "could not write" in result.stderr
         assert result.stdout == ""  # without its vault the text could not be restored
+
+
+def test_append_continues_the_vault_of_an_earlier_file(tmp_path, note):
+    vault = str(tmp_path / "vault.json")
+    args = ["--ner", "off", "--vault", vault, "--append"]
+    first = runner.invoke(cli.app, ["redact", str(note), *args])  # nothing to continue yet
+    assert first.exit_code == 0, first.output
+    text = "Copy SARA.K@example.com and b@example.com."
+    second = runner.invoke(cli.app, ["redact", "-", *args], input=text)
+    assert second.exit_code == 0, second.output
+    assert second.stdout == "Copy [EMAIL_1] and [EMAIL_2].\n"
+
+    for redacted, original in ((first, NOTE), (second, text.replace("SARA.K", "sara.k") + "\n")):
+        restored = runner.invoke(cli.app, ["restore", "-", "--vault", vault], input=redacted.stdout)
+        assert restored.stdout == original
+
+
+def test_append_reports_what_it_cannot_continue(tmp_path, note):
+    vault = tmp_path / "vault.json"
+    result = runner.invoke(cli.app, ["redact", str(note), "--ner", "off", "--append"])
+    assert (result.exit_code, "--append needs --vault" in result.stderr) == (1, True)
+
+    args = ["--ner", "off", "--vault", str(vault), "--append"]
+    vault.write_text("[]", encoding="utf-8")
+    result = runner.invoke(cli.app, ["redact", str(note), *args])
+    assert (result.exit_code, "not a JSON object" in result.stderr) == (1, True)
+    assert vault.read_text(encoding="utf-8") == "[]"
+
+    vault.write_text('{"[EMAIL_1]": "x@example.com"}', encoding="utf-8")
+    result = runner.invoke(cli.app, ["redact", "-", *args], input="Already redacted: [EMAIL_1]")
+    assert result.exit_code == 1
+    assert "[EMAIL_1] appears in the input but is already assigned" in result.stderr
+    assert "reserve_in" not in result.stderr
