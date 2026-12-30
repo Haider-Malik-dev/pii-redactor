@@ -405,7 +405,8 @@ rules lean on country formats and on cue words nearby ("call", "mobile" against
 **Overlaps resolved by type priority.** Layers run independently and can claim
 the same characters. Each type has a priority (email over IBAN over card and so
 on, structured types over NER), and the longest span wins within a priority. A
-card number can't end up half inside a "phone" span.
+card number can't end up half inside a "phone" span. An address that runs over a
+phone number is split around it, so both are redacted.
 
 **spaCy optional, and small.** The regex types need nothing beyond the standard
 library. `en_core_web_sm` loads without the parser, tagger and lemmatizer, which

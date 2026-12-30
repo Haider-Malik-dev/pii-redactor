@@ -61,11 +61,33 @@ PRIORITY: dict[str, int] = {
 }
 
 
-def resolve_overlaps(spans: list[Span]) -> list[Span]:
-    """Keep a non-overlapping subset: higher priority first, then longer, then earlier."""
+def resolve_overlaps(spans: list[Span], text: str) -> list[Span]:
+    """Keep a non-overlapping subset: higher priority first, then longer, then earlier.
+
+    An address can run over a phone or policy number. The number wins, and the rest of
+    the address is kept as separate spans instead of being left in the text.
+    """
     ranked = sorted(spans, key=lambda s: (-PRIORITY.get(s.label, 0), -len(s), s.start))
     kept: list[Span] = []
     for span in ranked:
-        if not any(span.overlaps(k) for k in kept):
+        inside = sorted(k for k in kept if span.overlaps(k))
+        if not inside:
             kept.append(span)
+        elif span.label == "ADDRESS" and all(k.label != "ADDRESS" for k in inside):
+            kept.extend(_around(span, inside, text))
     return sorted(kept)
+
+
+def _around(span: Span, inside: list[Span], text: str) -> list[Span]:
+    """The parts of `span` between the spans `inside` it, without the punctuation at their ends."""
+    parts = []
+    starts = [span.start, *(k.end for k in inside)]
+    ends = [*(k.start for k in inside), span.end]
+    for start, end in zip(starts, ends, strict=True):
+        while start < end and not text[start].isalnum():
+            start += 1
+        while start < end and not text[end - 1].isalnum():
+            end -= 1
+        if start < end:
+            parts.append(Span(start, end, span.label, span.source))
+    return parts

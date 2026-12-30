@@ -67,7 +67,7 @@ class Redactor:
         spans = self.regex.detect(text)
         if self.ner is not None:
             spans.extend(self.ner.detect(text))
-        return resolve_overlaps(spans)
+        return resolve_overlaps(spans, text)
 
     def detect_many(self, texts: Sequence[str]) -> list[list[Span]]:
         """`detect` for a batch; lets the NER layer batch its own work."""
@@ -76,7 +76,7 @@ class Redactor:
             batch = getattr(self.ner, "detect_many", None)
             ner = list(batch(texts)) if batch else [self.ner.detect(t) for t in texts]
             found = [r + n for r, n in zip(found, ner, strict=True)]
-        return [resolve_overlaps(spans) for spans in found]
+        return [resolve_overlaps(spans, text) for spans, text in zip(found, texts, strict=True)]
 
     def redact(
         self, text: str, vault: Vault | None = None, spans: list[Span] | None = None

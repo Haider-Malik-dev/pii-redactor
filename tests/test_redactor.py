@@ -109,6 +109,15 @@ def test_ner_layer_is_merged_and_loses_to_structured_matches():
     assert result.text == "[PERSON_1] ([EMAIL_1]) called."
 
 
+def test_an_address_with_a_phone_number_in_it_is_still_redacted():
+    text = "He lives at House 12, Street 7, 0301-0001234, Lahore."
+    redactor = Redactor(ner=FixedDetector("ADDRESS", "House 12, Street 7, 0301-0001234, Lahore"))
+    result = redactor.redact(text)
+    assert result.text == "He lives at [ADDRESS_1], [PHONE_1], [ADDRESS_2]."
+    assert restore(result.text, result.vault).text == text
+    assert redactor.detect_many([text]) == [redactor.detect(text)]
+
+
 def test_detect_many_matches_detect_for_detectors_without_batching():
     redactor = Redactor(ner=FixedDetector("PERSON", "Bilal Ahmed"))
     texts = ["Bilal Ahmed, DOB 14/03/1986.", "No personal data here.", EMAIL_TEXT]
