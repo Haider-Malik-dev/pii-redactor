@@ -420,6 +420,26 @@ def find_dobs(text: str, window: int) -> list[Span]:
     return spans
 
 
+# --- the same number again -------------------------------------------------------------
+
+# Types that may only count because of a word beside them, such as "SSN" or "call". Not dates of
+# birth: the same date can also be the day of the accident.
+_NEEDS_CONTEXT = {"PHONE", "SSN", "CNIC"}
+
+
+def find_repeats(text: str, values: Iterable[tuple[str, str]]) -> list[Span]:
+    """Other places where one of the (label, value) pairs stands, with or without such a word."""
+    labels = {plain_characters(value): label for label, value in values if label in _NEEDS_CONTEXT}
+    if not labels:
+        return []
+    longest_first = "|".join(re.escape(v) for v in sorted(labels, key=len, reverse=True))
+    pattern = re.compile(rf"(?<!\w)(?:{longest_first})(?!\w)")
+    return [
+        Span(m.start(), m.end(), labels[m.group()])
+        for m in pattern.finditer(plain_characters(text))
+    ]
+
+
 # --- all of the above -------------------------------------------------------------------
 
 
@@ -436,7 +456,7 @@ class RegexLayer:
 
     def detect(self, text: str) -> list[Span]:
         text = plain_characters(text)
-        return [
+        spans = [
             *find_emails(text),
             *find_cards(text),
             *find_ibans(text),
@@ -447,3 +467,6 @@ class RegexLayer:
             *find_dobs(text, self.config.dob_window),
             *find_phones(text),
         ]
+        found = {(s.start, s.end) for s in spans}
+        repeats = find_repeats(text, [(s.label, s.text(text)) for s in spans])
+        return spans + [r for r in repeats if (r.start, r.end) not in found]

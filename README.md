@@ -35,6 +35,11 @@ Non-breaking spaces and typographic hyphens and dashes, which web pages and word
 processors put into numbers, are read as plain ones. So are the digits of other
 alphabets, such as a phone number typed in Urdu as `۰۳۰۱-۰۰۰۱۲۳۴`.
 
+A phone, SSN or CNIC number that was found once is redacted wherever it stands, also
+without the word that gave it away. With a vault from an earlier text that includes
+the numbers in the vault: after "SSN 219099999" in one email, "219099999" in the next
+one is replaced too.
+
 spaCy is an extra. Without it, the regex types still work and names and
 addresses are left as they are.
 

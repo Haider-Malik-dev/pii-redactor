@@ -146,6 +146,28 @@ def test_different_numbers_in_other_digits_do_not_share_a_placeholder():
     assert result.vault.value_of("[CARD_2]") == second.translate(URDU)
 
 
+def test_a_number_found_once_is_redacted_wherever_it_stands():
+    text = "SSN 219099999, phone 2025550147. I said 219099999 and 2025550147, not 12190999991."
+    result = Redactor().redact(text)
+    assert result.text == (
+        "SSN [SSN_1], phone [PHONE_1]. I said [SSN_1] and [PHONE_1], not 12190999991."
+    )
+    assert restore(result.text, result.vault).text == text
+
+
+def test_a_number_from_an_earlier_text_needs_no_context():
+    redactor = Redactor()
+    vault = redactor.redact("SSN 219099999").vault
+    again = redactor.redact(f"219099999 or {'219099999'.translate(URDU)}", vault)
+    assert again.text == "[SSN_1] or [SSN_1]"
+    assert redactor.redact("219099999").text == "219099999"
+
+
+def test_the_date_of_an_accident_is_not_taken_for_a_repeated_birth_date():
+    text = "Born last year and on 14/05/2025 he was in the car. Accident on 14/05/2025."
+    assert Redactor().redact(text).text.endswith("Accident on 14/05/2025.")
+
+
 def test_detect_many_matches_detect_for_detectors_without_batching():
     redactor = Redactor(ner=FixedDetector("PERSON", "Bilal Ahmed"))
     texts = ["Bilal Ahmed, DOB 14/03/1986.", "No personal data here.", EMAIL_TEXT]

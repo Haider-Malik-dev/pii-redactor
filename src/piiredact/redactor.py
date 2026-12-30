@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from piiredact.config import DetectorConfig, Settings
-from piiredact.detectors import RegexLayer
+from piiredact.detectors import RegexLayer, find_repeats
 from piiredact.ner import load_ner
 from piiredact.spans import Span, resolve_overlaps
 from piiredact.vault import PLACEHOLDER_LIKE, Vault, canonical
@@ -90,10 +90,15 @@ class Redactor:
         """
         vault = Vault() if vault is None else vault
         vault.reserve_in(text)
+        if spans is None:
+            spans = self.detect(text)
+            # A number the vault has from an earlier text counts here without its context.
+            if known := find_repeats(text, vault.labelled_values()):
+                spans = resolve_overlaps([*spans, *known], text)
         out: list[str] = []
         entities: list[Entity] = []
         cursor = 0
-        for span in self.detect(text) if spans is None else spans:
+        for span in spans:
             placeholder = vault.placeholder_for(span.label, span.text(text))
             out.append(text[cursor : span.start])
             out.append(placeholder)

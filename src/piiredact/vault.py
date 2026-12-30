@@ -102,6 +102,9 @@ class Vault:
     def items(self) -> Iterator[tuple[str, str]]:
         return iter(self._values.items())
 
+    def labelled_values(self) -> list[tuple[str, str]]:
+        return [(p[1:].rpartition("_")[0], value) for p, value in self._values.items()]
+
     def __contains__(self, placeholder: object) -> bool:
         return placeholder in self._values
 
