@@ -259,7 +259,8 @@ running without names and addresses.
 | `PIIREDACT_CONFIG` | | TOML file with policy and claim patterns and the DOB window |
 
 The default policy and claim patterns match the synthetic corpus. Real insurers
-have their own formats; copy `examples/piiredact.toml` and edit it.
+have their own formats; copy `examples/piiredact.toml` and edit it. A misspelt section or
+setting is an error, because ignoring it would leave your policy numbers in the text.
 
 ## Evaluation
 

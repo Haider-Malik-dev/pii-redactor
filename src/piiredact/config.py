@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import tomllib
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,14 +58,39 @@ class DetectorConfig:
         ```
         """
         try:
-            data = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as exc:
+            data = tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as exc:  # not TOML, or not UTF-8
             raise ConfigError(f"could not read {path}: {exc}") from exc
+        _check_names(data, path)
+        window = data.get("dob", {}).get("window", DEFAULT_DOB_WINDOW)
+        if type(window) is not int:
+            raise ConfigError(f"dob.window must be a whole number, not {window!r}")
         return cls(
             policy_patterns=_patterns(data, "policy", DEFAULT_POLICY_PATTERNS),
             claim_patterns=_patterns(data, "claim", DEFAULT_CLAIM_PATTERNS),
-            dob_window=int(data.get("dob", {}).get("window", DEFAULT_DOB_WINDOW)),
+            dob_window=window,
         )
+
+
+_KEYS = {"policy": "patterns", "claim": "patterns", "dob": "window"}
+
+
+def _check_names(data: dict, path: str | Path) -> None:
+    """A misspelt name would leave the defaults in place, and real policy numbers in the text."""
+    for section, values in data.items():
+        if section not in _KEYS:
+            raise ConfigError(f"unknown section [{section}] in {path}, expected {_listed(_KEYS)}")
+        if not isinstance(values, dict):
+            raise ConfigError(f"{section} in {path} must be a section, written as [{section}]")
+        for key in values:
+            if key != _KEYS[section]:
+                raise ConfigError(
+                    f"unknown setting {section}.{key} in {path}, expected {_KEYS[section]}"
+                )
+
+
+def _listed(names: Iterable[str]) -> str:
+    return " or ".join(f"[{name}]" for name in names)
 
 
 def _patterns(data: dict, section: str, default: tuple[str, ...]) -> tuple[str, ...]:

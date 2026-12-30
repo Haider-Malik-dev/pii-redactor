@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -34,6 +35,30 @@ def test_patterns_must_be_a_list_of_strings(tmp_path):
     path.write_text("[policy]\npatterns = 'MTR'\n", encoding="utf-8")
     with pytest.raises(ConfigError, match="list of strings"):
         DetectorConfig.from_toml(path)
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ("[polcy]\npatterns = ['MTR']\n", "unknown section [polcy]"),
+        ("[policy]\npattern = ['MTR']\n", "unknown setting policy.pattern "),
+        ("policy = ['MTR']\n", "written as [policy]"),
+        ("[dob]\nwindow = 'wide'\n", "dob.window must be a whole number, not 'wide'"),
+        ("[dob]\nwindow = 40.5\n", "dob.window must be a whole number"),
+        ("[policy]\npatterns = ['Caf\u00e9']\n", "could not read"),
+    ],
+)
+def test_mistakes_in_the_file_are_named(tmp_path, content, message):
+    path = tmp_path / "cfg.toml"
+    path.write_text(content, encoding="cp1252")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        DetectorConfig.from_toml(path)
+
+
+def test_a_byte_order_mark_is_no_mistake(tmp_path):
+    path = tmp_path / "cfg.toml"
+    path.write_text("[dob]\nwindow = 25\n", encoding="utf-8-sig")  # as saved by Notepad
+    assert DetectorConfig.from_toml(path).dob_window == 25
 
 
 def test_missing_file_is_a_config_error(tmp_path):
