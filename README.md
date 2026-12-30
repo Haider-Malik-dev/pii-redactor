@@ -21,7 +21,7 @@ It detects:
 | Type | How |
 | --- | --- |
 | `EMAIL` | Regex, with letters of any alphabet, apostrophes and accents |
-| `PHONE` | Pakistani, UK and North American formats, with and without country code; bare 10-digit numbers only next to a word like "phone" or "call" |
+| `PHONE` | Pakistani, UK and North American formats, with and without country code; bare 10-digit numbers only next to a word like "phone" or "call"; numbers of other countries when they start with a plus sign and a country code; `923001234567`, as WhatsApp writes it |
 | `CARD` | 13 to 19 digits, Luhn check, and a known network prefix and length |
 | `IBAN` | Compact, or grouped with spaces or hyphens, in upper or lower case; country length table, ISO 7064 mod-97 check |
 | `SSN` | `AAA-GG-SSSS`, or spaced or unbroken next to "SSN"; rejects area 000, 666 and 900-999, group 00 and serial 0000 |
@@ -479,9 +479,11 @@ spaCy and the model, runs the full suite and `piiredact eval --ner on`.
 - Names depend on `en_core_web_sm`: on the corpus it misses about 1 in 12 names,
   and it redacted first names used as ordinary words ("Mark", "Bill", "Grace") in
   27 of 169 cases. First names on their own are the most common miss.
-- Phone detection covers Pakistani, UK and North American formats only. Other
-  countries' numbers, and unusual spacing within the supported formats, are not
-  detected. A number after a word like "account" or "order" is taken for a
+- Phone detection knows the formats of Pakistan, the UK and North America. Other
+  countries' numbers are found only with a plus sign, or with `00` next to a word
+  like "phone", and by their length. For less common countries the length is a
+  range, so a separate figure right after the number can be redacted with it.
+  Unusual spacing within the supported formats is not detected. A number after a word like "account" or "order" is taken for a
   reference unless it starts with a plus sign. That check only looks 30 characters
   back on the same line.
 - Dates of birth are found only after a cue word. "Born last year and on DATE"

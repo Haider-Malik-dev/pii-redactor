@@ -84,11 +84,12 @@ def _in_email_name(char: str) -> bool:
 # --- phone numbers (Pakistan, UK, North America) -------------------------------
 
 _PHONE_BODY = r"(?:\+|00)?\(?\d[\d ().\-]{6,20}\d(?!\w)"
-_PHONE_CANDIDATE = re.compile(r"(?<![\w+/-])" + _PHONE_BODY)
+_PHONE_CANDIDATE = re.compile(r"(?:(?<![\w+/-])|(?<=wa\.me/))" + _PHONE_BODY)
 # "0301-0001234/0302-0001234": a slash or hyphen may join a second phone number to
 # the first, though before any other number it usually means a date or a reference.
 _JOINED_PHONE = re.compile(r"(?<=[/-])" + _PHONE_BODY)
 _DIGIT_GROUP = re.compile(r"\d+")
+_DECIMAL = re.compile(r"\+\d+\.\d+")
 _PHONE_CUES = re.compile(
     r"\b(?:phone|tel|telephone|mobile|mob|cell|call|ring|whatsapp|contact|fax|landline|sms|ph)\b",
     re.I,
@@ -104,6 +105,26 @@ _PK_NATIONAL = re.compile(r"3[0-4]\d{8}|(?:21|42)\d{8}|(?:22|41|51|52|61|81|91)\
 _PK_LANDLINE = re.compile(r"[24-9]\d{8}")
 _UK_NATIONAL = re.compile(r"[1237]\d{9}|1\d{8}")
 _NANP = re.compile(r"[2-9]\d{2}[2-9]\d{6}")
+# "923001234567", as WhatsApp and exported contact lists write a mobile: no plus sign.
+_MOBILE_WITHOUT_PLUS = re.compile(r"923[0-4]\d{8}|447[1-9]\d{8}")
+
+# How many digits follow the country code, for the countries most likely to show up. A number
+# from anywhere else may have 7 to 12, so a figure right after it can be taken along.
+_NATIONAL_LENGTHS: dict[str, tuple[int, ...]] = {
+    "7": (10,), "20": (8, 9, 10), "27": (9,), "30": (10,), "31": (9,), "32": (8, 9), "33": (9,),
+    "34": (9,), "39": (8, 9, 10, 11), "41": (9,), "45": (8,), "46": (7, 8, 9), "47": (8,),
+    "48": (9,), "60": (8, 9, 10), "61": (9,), "64": (8, 9, 10), "65": (8,), "81": (9, 10),
+    "86": (10, 11), "90": (10,), "91": (10,), "93": (9,), "94": (9,), "98": (10,), "351": (9,),
+    "353": (7, 8, 9), "880": (8, 9, 10), "965": (8,), "966": (8, 9), "968": (8,), "971": (8, 9),
+    "973": (8,), "974": (7, 8), "977": (8, 9, 10),
+}  # fmt: skip
+_OTHER_LENGTHS = tuple(range(7, 13))
+# Every country code in use, without 1, 44 and 92, whose formats are above.
+_COUNTRY_CODE = re.compile(
+    r"7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]"
+    r"|21[12368]|2[2-4]\d|25[0-8]|26\d|29[01789]|35\d|37[0-8]|38[0-35-79]|42[013]|50\d|59\d"
+    r"|67[02-9]|68[0-35-9]|69[0-2]|85[02356]|88[06]|96[0-8]|97[0-7]|99[2-68]"
+)
 
 
 def _line_before(text: str, start: int, size: int = CUE_WINDOW) -> str:
@@ -130,19 +151,28 @@ def _international_ok(digits: str) -> bool:
             # "+44 (0)20 ..." keeps the trunk zero in brackets.
             rest = rest[1:] if rest.startswith("0") else rest
             return any(national.fullmatch(rest) for national in formats)
-    return False
+    code = _COUNTRY_CODE.match(digits)
+    if code is None:
+        return False
+    return len(digits) - code.end() in _NATIONAL_LENGTHS.get(code.group(), _OTHER_LENGTHS)
 
 
 def _phone_ok(piece: str, before: str) -> bool:
     digits = "".join(_DIGIT_GROUP.findall(piece))
     if piece.startswith("+"):  # no account or order number has one
+        if _DECIMAL.fullmatch(piece) or " - " in piece:  # +33.6844202 is a map position
+            return False
         return _international_ok(digits)
     cue = _nearest_cue(before)
     if cue == "other":
         return False
     groups = [len(g) for g in _DIGIT_GROUP.findall(piece)]
     if piece.startswith("00"):
-        return _international_ok(digits[2:])
+        # References are padded with zeros too, so other countries need a phone word.
+        known = digits[2:].startswith(("1", "44", "92"))
+        return (known or cue == "phone") and _international_ok(digits[2:])
+    if _MOBILE_WITHOUT_PLUS.fullmatch(digits):
+        return groups[0] != 4  # a reference is printed in fours
     if digits.startswith("0"):
         national = digits[1:]
         if _UK_NATIONAL.fullmatch(national) or _PK_NATIONAL.fullmatch(national):

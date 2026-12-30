@@ -134,6 +134,53 @@ def test_a_plus_sign_makes_it_a_phone_whatever_comes_before(cue, number):
     assert texts(text, find_phones(text)) == [number]
 
 
+@pytest.mark.parametrize(
+    "number",
+    [
+        "+971 50 000 1234",
+        "+966500001234",
+        "+91 98765 00000",
+        "+353 1 200 0000",
+        "+49 (0)30 23125 000",
+        "+7 (495) 000-12-34",
+        "+255 700 000 123",
+        "923010001234",
+        "92 301 0001234",
+        "447700900123",
+    ],
+)
+def test_country_codes(number):
+    text = f"Write to {number}, or https://wa.me/{number}?text=hi."
+    assert texts(text, find_phones(text)) == [number, number]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Accident at +33.6844202, +73.0479123.",
+        "Between +25.00 - 30.00 degrees.",
+        "Paid +2500000 in total.",
+        "Batch 0049 1187 3365 was shipped.",
+        "Printed as 9230 0123 4567 on the slip.",
+        "Order 923010001234 has arrived.",
+        "Sent at 10:15 UTC+0500 20251230.",
+        "There is no country +999 1234 5678.",
+    ],
+)
+def test_other_figures_are_not_foreign_phones(text):
+    assert find_phones(text) == []
+
+
+def test_a_year_after_a_foreign_number_is_left_alone():
+    text = "Called +971 50 000 1234 2025"
+    assert texts(text, find_phones(text)) == ["+971 50 000 1234"]
+
+
+def test_two_zeros_and_a_country_code_need_a_phone_word():
+    text = "Batch 00971500001234, tel 00971500001234."
+    assert [s.start for s in find_phones(text)] == [text.rindex("00971500001234")]
+
+
 def test_ten_digits_of_a_small_landline_need_a_phone_word():
     text = "Batch 0553001234 was shipped, tel 0553001234."
     assert [s.start for s in find_phones(text)] == [text.rindex("0553001234")]
