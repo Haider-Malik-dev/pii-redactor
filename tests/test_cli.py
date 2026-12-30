@@ -156,3 +156,12 @@ def test_bad_environment_setting_is_reported(monkeypatch, note):
     result = runner.invoke(cli.app, ["redact", str(note)])
     assert result.exit_code == 1
     assert "PIIREDACT_NER must be one of auto, on, off" in result.stderr
+
+
+def test_a_vault_or_corpus_that_cannot_be_written_is_reported(tmp_path, note):
+    missing = str(tmp_path / "none" / "out.json")
+    for args in (["redact", str(note), "--ner", "off", "--vault", missing], ["corpus", missing]):
+        result = runner.invoke(cli.app, args)
+        assert result.exit_code == 1
+        assert "could not write" in result.stderr
+        assert result.stdout == ""  # without its vault the text could not be restored

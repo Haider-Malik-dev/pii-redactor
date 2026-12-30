@@ -87,7 +87,10 @@ def redact(
         _fail(str(exc))
     result = redactor.redact(_read(file))
     if vault is not None:
-        vault.write_text(json.dumps(result.vault.to_dict(), indent=2), encoding="utf-8")
+        try:
+            vault.write_text(json.dumps(result.vault.to_dict(), indent=2), encoding="utf-8")
+        except OSError as exc:
+            _fail(f"could not write {vault}: {exc}")
     if as_json:
         entities = [e.__dict__ for e in result.entities]
         payload = {"text": result.text, "vault": result.vault.to_dict(), "entities": entities}
@@ -180,7 +183,10 @@ def corpus_command(
 ) -> None:
     """Write the labelled synthetic corpus as JSON lines."""
     documents = generate(docs, seed)
-    save_jsonl(documents, out)
+    try:
+        save_jsonl(documents, out)
+    except OSError as exc:
+        _fail(f"could not write {out}: {exc}")
     typer.echo(f"Wrote {len(documents)} documents to {out}")
 
 
