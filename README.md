@@ -33,7 +33,8 @@ It detects:
 
 Words such as "phone", "SSN", "CNIC" and "date of birth" count inside field names too
 (`mobileNumber`, `customer_cnic`, `dateOfBirth`), so exported records can be redacted as well
-as letters.
+as letters. The Urdu labels for a phone, an identity card and a date of birth (`فون`,
+`شناختی کارڈ`, `تاریخ پیدائش`) and the Urdu names of the months work as well.
 
 Non-breaking spaces and typographic hyphens and dashes, which web pages and word
 processors put into numbers, are read as plain ones. So are the digits of other

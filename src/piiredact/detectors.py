@@ -39,6 +39,11 @@ def _label(words: str) -> str:
     return rf"{start}(?i:{words}){end}"
 
 
+def _urdu(words: str) -> str:
+    """A pattern for Urdu `words`. Some keyboards type the Arabic yeh and kaf in them."""
+    return rf"(?<!\w)(?:{words.replace('ی', '[یيى]').replace('ک', '[کك]')})(?!\w)"
+
+
 # Digits of other alphabets are read as 0-9 so that every rule and checksum applies to them.
 # Web pages, PDFs and word processors put these where a person typed a space or a hyphen.
 _TYPOGRAPHIC = str.maketrans(
@@ -107,6 +112,8 @@ _PHONE_CUES = re.compile(
         "phone|tel|telephone|mobile|mob|cell|cellphone|call|ring|whatsapp|contact|fax|landline"
         "|sms|ph"
     )
+    + "|"
+    + _urdu(r"(?:ٹیلی\s?)?فون|موبائی?ل|رابطہ|واٹس\s?ایپ")
 )
 # Words that introduce a number which is not a phone number.
 _NOT_PHONE_CUES = re.compile(
@@ -247,6 +254,8 @@ _CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ .-]?\d){12,}(?![\w-])")
 _MAX_CARD_GROUPS = 5
 _CNIC_CUES = re.compile(
     _label(r"cnic|nicop|nic|(?:identity|id)[\s_-]*card|national[\s_-]*id(?:entity)?|nadra")
+    + "|"
+    + _urdu(r"شناختی\s?(?:کارڈ|نمبر)")
 )
 _IMEI_CUE = re.compile(r"\bimei\b", re.I)
 
@@ -376,7 +385,9 @@ def find_patterns(text: str, patterns: Iterable[re.Pattern[str]], label: str) ->
 
 _MONTH = (
     r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
-    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
+    + _urdu("جنوری|فروری|مارچ|اپریل|مئی|جون|جولائی|اگست|ستمبر|اکتوبر|نومبر|دسمبر")
+    + ")"
 )
 _YEAR = r"(?:19|20)\d{2}"
 _SHORT_YEAR = rf"(?:{_YEAR}|['\u2019]?\d{{2}})"  # 14/03/86, 14 March '86
@@ -388,18 +399,21 @@ _DATE = re.compile(
     rf"|\d{{1,2}}(?:st|nd|rd|th)?\s*(?:of\s+)?{_MONTH}\.?,?\s*{_SHORT_YEAR}"
     rf"|\d{{1,2}}[/.-]{_MONTH}[/.-]{_SHORT_YEAR}"
     rf"|{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+{_YEAR}"
-    r")(?=T\d\d:|(?![\w/-]))",  # an exported record can go on with the time
+    # An exported record can go on with the time, and Urdu puts a hamza after a year.
+    r")(?=T\d\d:|ء|(?![\w/-]))",
     re.I,
 )
 _DOB_CUE = re.compile(
     _label(r"d\.?\s?o\.?\s?b")
     + r"\.?|"
     + _label(r"date[\s_-]*of[\s_-]*birth|birth[\s_-]*date|birthday|born(?:\s+on)?")
+    + "|"
+    + _urdu(r"(?:تاریخِ?|یومِ?)\s?پیدائش")
 )
 # 14031986 or 19860314. Any reference can look like that, so it has to stand right after the cue.
 _UNBROKEN_DOB = re.compile(rf"(?:{_DOB_CUE.pattern})\W{{0,5}}(\d{{8}})(?!\w)")
 _DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
-_SENTENCE_BREAK = re.compile(r"[.!?](?:\s|$)|\n")
+_SENTENCE_BREAK = re.compile(r"[.!?۔؟](?:\s|$)|\n")
 # Nothing but a line break between them: a form with the date below its label, or a wrapped line.
 _NEXT_LINE = re.compile(r"\s*[:|-]?\s*")
 

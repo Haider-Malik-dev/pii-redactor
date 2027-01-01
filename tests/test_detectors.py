@@ -398,6 +398,36 @@ def test_labels_written_as_field_names(text, label):
 
 
 @pytest.mark.parametrize(
+    ("text", "label", "value"),
+    [
+        ("شناختی کارڈ نمبر: 3520200012345", "CNIC", "3520200012345"),
+        ("شناختی کارڈ نمبر ۳۵۲۰۲ ۰۰۰۱۲۳۴ ۵ ہے۔", "CNIC", "۳۵۲۰۲ ۰۰۰۱۲۳۴ ۵"),
+        ("شناختي كارڈ: 3520200012345", "CNIC", "3520200012345"),  # an Arabic keyboard
+        ("فون نمبر 0553001234 پر", "PHONE", "0553001234"),
+        ("موبائل: 2125550123", "PHONE", "2125550123"),
+        ("تاریخ پیدائش: 14/03/1986", "DOB", "14/03/1986"),
+        ("تاریخِ پیدائش ۱۴ مارچ ۱۹۸۶ء، لاہور", "DOB", "۱۴ مارچ ۱۹۸۶"),
+        ("DOB: ۱۴ مئی ۱۹۸۶", "DOB", "۱۴ مئی ۱۹۸۶"),
+    ],
+)
+def test_urdu_labels_and_months(text, label, value):
+    spans = RegexLayer().detect(text)
+    assert [(s.label, s.text(text)) for s in spans] == [(label, value)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "حادثہ ۱۴ مارچ ۲۰۲۵ء کو ہوا۔",
+        "تاریخ پیدائش فارم پر ہے۔ حادثہ 14/03/2025 کو ہوا۔",
+        "آرڈر 3520200012345",
+    ],
+)
+def test_urdu_text_without_personal_data(text):
+    assert RegexLayer().detect(text) == []
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "phonetics 2125550123",

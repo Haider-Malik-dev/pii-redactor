@@ -45,6 +45,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+allowed-confusables = ["۔", "۵"]  # the Urdu full stop and digit five
 
 [tool.ruff.lint.isort]
 known-first-party = ["piiredact", "tests"]
