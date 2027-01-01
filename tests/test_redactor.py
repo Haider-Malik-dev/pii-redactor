@@ -186,6 +186,23 @@ def test_a_number_is_found_again_in_another_spelling(label, first, again):
     )
 
 
+def test_invisible_characters_share_a_placeholder_and_come_back():
+    text = "Mail sara@example.com or sara@\u200bexample.com. SSN 219099999." + " " * 40
+    text += "219\u200b-09-\u200b9999"
+    result = Redactor().redact(text)
+    assert result.text.split() == [
+        "Mail",
+        "[EMAIL_1]",
+        "or",
+        "[EMAIL_1].",
+        "SSN",
+        "[SSN_1].",
+        "[SSN_1]",
+    ]
+    alone = Redactor().redact("sara@\u200bexample.com")
+    assert restore(alone.text, alone.vault).text == "sara@\u200bexample.com"
+
+
 def test_a_number_is_not_found_inside_a_longer_one():
     text = "SSN 219-09-9999, parcel 2190999991, 1219-09-9999 and 219-09-99990, total 219,099,999"
     assert len(Redactor().redact(text).entities) == 1

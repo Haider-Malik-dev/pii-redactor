@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from piiredact.checksums import ASCII_DIGITS
+from piiredact.checksums import ASCII_DIGITS, INVISIBLE
 from piiredact.spans import LABELS
 
 PLACEHOLDER = re.compile(r"\[([A-Z]+)_([1-9]\d*)\]")
@@ -37,9 +37,10 @@ def normalise(label: str, value: str) -> str:
 
     "0301-0001234" and "0301 0001234" share a placeholder; so do
     "Ayesha Khan" and "ayesha  khan", and a number in Urdu digits and the same one in
-    0-9. Restore always writes back the first surface form seen.
+    0-9. Characters that nobody sees don't count. Restore always writes back the first
+    surface form seen.
     """
-    value = value.translate(ASCII_DIGITS)
+    value = INVISIBLE.sub("", value.translate(ASCII_DIGITS))
     if label in _COMPACT_LABELS:
         return re.sub(r"[^0-9A-Za-z]", "", value).upper()
     return " ".join(value.split()).casefold()

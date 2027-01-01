@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from dataclasses import replace
 
 from piiredact.checksums import (
     ASCII_DIGITS,
     IBAN_LENGTHS,
+    INVISIBLE,
     card_network,
     cnic_valid,
     iban_valid,
@@ -146,6 +148,18 @@ _COUNTRY_CODE = re.compile(
     r"|21[12368]|2[2-4]\d|25[0-8]|26\d|29[01789]|35\d|37[0-8]|38[0-35-79]|42[013]|50\d|59\d"
     r"|67[02-9]|68[0-35-9]|69[0-2]|85[02356]|88[06]|96[0-8]|97[0-7]|99[2-68]"
 )
+
+
+def _visible(text: str) -> tuple[str, Sequence[int]]:
+    """`text` without the characters that are drawn as nothing, and where the others stood."""
+    if not INVISIBLE.search(text):
+        return text, range(len(text))
+    kept = [i for i, char in enumerate(text) if not INVISIBLE.match(char)]
+    return "".join(text[i] for i in kept), kept
+
+
+def _shifted(span: Span, offsets: Sequence[int]) -> Span:
+    return replace(span, start=offsets[span.start], end=offsets[span.end - 1] + 1)
 
 
 def _line_before(text: str, start: int, size: int = CUE_WINDOW) -> str:
@@ -485,7 +499,7 @@ def find_repeats(text: str, values: Iterable[tuple[str, str]]) -> list[Span]:
     if not labels:
         return []
     longest = max(map(len, labels))
-    text = plain_characters(text)
+    text, offsets = _visible(plain_characters(text))
     spans = []
     for run in _NUMBER_RUN.finditer(text):
         groups = [g.span() for g in _DIGIT_GROUP.finditer(text, *run.span())]
@@ -504,7 +518,7 @@ def find_repeats(text: str, values: Iterable[tuple[str, str]]) -> list[Span]:
                     start -= 1
                 spans.append(Span(start, groups[found - 1][1], label))
             i = found or i + 1
-    return spans
+    return [_shifted(s, offsets) for s in spans]
 
 
 def _digits(value: str) -> str:
@@ -527,6 +541,16 @@ class RegexLayer:
 
     def detect(self, text: str) -> list[Span]:
         text = plain_characters(text)
+        spans = self._detect(text)
+        visible, offsets = _visible(text)
+        if visible != text:
+            # Web pages break a long address with a character that nobody sees. The text as it is
+            # was read too, because the same character can stand between two words.
+            hidden = [_shifted(s, offsets) for s in self._detect(visible)]
+            spans += [s for s in hidden if s not in spans]
+        return spans
+
+    def _detect(self, text: str) -> list[Span]:
         spans = [
             *find_emails(text),
             *find_cards(text),

@@ -12,6 +12,10 @@ ASCII_DIGITS = {
     if (digit := unicodedata.decimal(chr(code), None)) is not None
 }
 
+# Characters that are drawn as nothing: soft hyphens, zero-width spaces and joiners, and the marks
+# for writing direction that phones put around a copied number.
+INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+
 # ISO 13616 lengths for the countries most likely to show up in UK, EU,
 # Gulf and Pakistani insurance mail. An IBAN from a country not listed here
 # is rejected rather than guessed at.

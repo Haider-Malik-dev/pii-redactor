@@ -13,6 +13,7 @@ from piiredact.detectors import (
     find_phones,
     find_ssns,
 )
+from piiredact.spans import resolve_overlaps
 
 
 def texts(text, spans):
@@ -365,6 +366,32 @@ def test_policy_and_claim_defaults_ignore_case():
 def test_typographic_spaces_and_hyphens(label, number):
     text = f"DOB, contact and payment: {number}."
     assert [(s.label, s.text(text)) for s in RegexLayer().detect(text)] == [(label, number)]
+
+
+@pytest.mark.parametrize(
+    ("label", "value"),
+    [
+        ("EMAIL", "sara@\u200bexample.com"),
+        ("EMAIL", "sara.kh\u00adan@example.com"),
+        ("PHONE", "0301\u200c0001234"),
+        ("CARD", "4111\u200b1111\u200b1111\u200b1111"),
+        ("IBAN", "GB82\u2060WEST12345698765432"),
+        ("CNIC", "35202-\ufeff0001234-5"),
+        ("CLAIM", "CLM-25-\u200b004512"),
+        ("DOB", "14/\u200b03/1986"),
+    ],
+)
+def test_invisible_characters_inside_a_value(label, value):
+    text = f"DOB, contact\u200b and payment: \u202a{value}\u202c."
+    spans = resolve_overlaps(RegexLayer().detect(text), text)
+    assert [(s.label, s.text(text)) for s in spans] == [(label, value)]
+
+
+def test_an_invisible_character_still_keeps_two_words_apart():
+    # "call0301-0001234today" has no number in it, so the text has to be read as it is as well.
+    text = "call\u200b0301-0001234\u200btoday"
+    spans = resolve_overlaps(RegexLayer().detect(text), text)
+    assert [(s.label, s.text(text)) for s in spans] == [("PHONE", "0301-0001234")]
 
 
 def test_dash_before_a_number_is_punctuation():

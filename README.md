@@ -38,7 +38,8 @@ as letters. The Urdu labels for a phone, an identity card and a date of birth (`
 
 Non-breaking spaces and typographic hyphens and dashes, which web pages and word
 processors put into numbers, are read as plain ones. So are the digits of other
-alphabets, such as a phone number typed in Urdu as `۰۳۰۱-۰۰۰۱۲۳۴`.
+alphabets, such as a phone number typed in Urdu as `۰۳۰۱-۰۰۰۱۲۳۴`. Characters that nobody sees,
+such as the zero-width space some web pages put into an address, don't hide a value.
 
 A phone, SSN or CNIC number that was found once is redacted wherever it stands, also without
 the word that gave it away and with other signs in it: after "SSN 219-09-9999" also
