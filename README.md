@@ -22,12 +22,12 @@ It detects:
 | --- | --- |
 | `EMAIL` | Regex, with letters of any alphabet, apostrophes and accents |
 | `PHONE` | Pakistani, UK and North American formats, with and without country code; bare 10-digit numbers only next to a word like "phone" or "call"; numbers of other countries when they start with a plus sign and a country code; `923001234567`, as WhatsApp writes it |
-| `CARD` | 13 to 19 digits, Luhn check, and a known network prefix and length |
+| `CARD` | 13 to 19 digits, unbroken or grouped with spaces, hyphens or dots, Luhn check, and a known network prefix and length |
 | `IBAN` | Compact, or grouped with spaces or hyphens, in upper or lower case; country length table, ISO 7064 mod-97 check |
-| `SSN` | `AAA-GG-SSSS`, or spaced or unbroken next to "SSN"; rejects area 000, 666 and 900-999, group 00 and serial 0000 |
+| `SSN` | `AAA-GG-SSSS`, or spaced, dotted or unbroken next to "SSN"; rejects area 000, 666 and 900-999, group 00 and serial 0000 |
 | `CNIC` | Pakistani `#####-#######-#`, or spaced or unbroken next to "CNIC"; first digit must be a province code (1-7) |
 | `POLICY`, `CLAIM` | Patterns from a TOML file; defaults in `examples/piiredact.toml` |
-| `DOB` | A date (`14/03/1986`, `14/03/86`, `14-Mar-1986`, `March 14, 1986`) only counts if "DOB", "date of birth", "born" or similar sits shortly before it, in the same sentence or at the end of the line above |
+| `DOB` | A date (`14/03/1986`, `14/03/86`, `1986.03.14`, `14-Mar-1986`, `March 14, 1986`) only counts if "DOB", "date of birth", "born" or similar sits shortly before it, in the same sentence or at the end of the line above |
 | `PERSON` | spaCy `en_core_web_sm` named entities, cleaned up with a few rules (optional) |
 | `ADDRESS` | A spaCy `Matcher` for the house number and street, extended over the town, postcode or sector that follows (optional) |
 

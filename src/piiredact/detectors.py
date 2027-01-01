@@ -229,19 +229,19 @@ def _best_phone_window(text: str, base: int, candidate: str) -> Span | None:
 # --- payment cards -------------------------------------------------------------
 
 # No upper limit: the run can go on into an expiry date, a CVV or an amount.
-_CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,}(?![\w-])")
+_CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ .-]?\d){12,}(?![\w-])")
 _MAX_CARD_GROUPS = 5
 _CNIC_CUES = re.compile(r"\b(?:cnic|nicop|nic|identity\s+card|id\s+card|nadra)\b", re.I)
 _IMEI_CUE = re.compile(r"\bimei\b", re.I)
 
 
 def _card_grouping_ok(raw: str) -> bool:
-    separators = set(re.findall(r"[ -]", raw))
+    separators = set(re.findall(r"[ .-]", raw))
     if not separators:
         return True
     if len(separators) > 1:
         return False
-    lengths = [len(g) for g in re.split(r"[ -]", raw)]
+    lengths = [len(g) for g in re.split(r"[ .-]", raw)]
     if lengths in ([4, 6, 5], [4, 6, 4]):  # Amex, Diners
         return True
     return all(n == 4 for n in lengths[:-1]) and 1 <= lengths[-1] <= 4
@@ -315,7 +315,7 @@ def find_ibans(text: str) -> list[Span]:
 
 # --- US SSN and Pakistani CNIC -----------------------------------------------------
 
-_SSN = re.compile(r"(?<![\w-])(\d{3})([- ]?)(\d{2})\2(\d{4})(?![\w-])")
+_SSN = re.compile(r"(?<![\w-])(\d{3})([-. ]?)(\d{2})\2(\d{4})(?![\w-])")
 _SSN_CUES = re.compile(r"\b(?:ssn|social\s+security|ss#)", re.I)
 _CNIC = re.compile(r"(?<![\w-])(\d{5})([- ]?)(\d{7})([- ]?)(\d)(?![\w-])")
 
@@ -326,7 +326,7 @@ def find_ssns(text: str) -> list[Span]:
         area, sep, group, serial = m.groups()
         if not ssn_valid(area, group, serial):
             continue
-        # Dashed 3-2-4 is distinctive; spaced or bare nine digits need "SSN" nearby.
+        # Dashed 3-2-4 is distinctive; any other way of writing it needs "SSN" nearby.
         if sep != "-" and not _SSN_CUES.search(_line_before(text, m.start())):
             continue
         spans.append(Span(m.start(), m.end(), "SSN"))
@@ -363,15 +363,16 @@ _MONTH = (
     r"|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
 )
 _YEAR = r"(?:19|20)\d{2}"
-_SHORT_YEAR = rf"(?:{_YEAR}|\d{{2}})"  # 14/03/86
+_SHORT_YEAR = rf"(?:{_YEAR}|['\u2019]?\d{{2}})"  # 14/03/86, 14 March '86
 _DATE = re.compile(
     r"(?<![\w/.-])(?:"
-    rf"(?P<a>\d{{1,2}})[/.-](?P<b>\d{{1,2}})[/.-]{_SHORT_YEAR}"
-    rf"|{_YEAR}-(?P<m>\d{{1,2}})-(?P<d>\d{{1,2}})"
-    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\.?,?\s+{_SHORT_YEAR}"
+    rf"\d{{1,2}}[/.-]\d{{1,2}}[/.-]{_SHORT_YEAR}"
+    rf"|\d{{1,2}}(?: [/.-])? \d{{1,2}}(?: [/.-])? {_YEAR}"  # 14 / 03 / 1986, 14 03 1986
+    rf"|{_YEAR}(?:[/.-]| [/.-] )\d{{1,2}}(?:[/.-]| [/.-] )\d{{1,2}}"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s*(?:of\s+)?{_MONTH}\.?,?\s*{_SHORT_YEAR}"
     rf"|\d{{1,2}}[/.-]{_MONTH}[/.-]{_SHORT_YEAR}"
     rf"|{_MONTH}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+{_YEAR}"
-    r")(?![\w/-])",
+    r")(?=T\d\d:|(?![\w/-]))",  # an exported record can go on with the time
     re.I,
 )
 _DOB_CUE = re.compile(
@@ -379,19 +380,28 @@ _DOB_CUE = re.compile(
     r"|(?:date[\s_-]+of[\s_-]+birth|birth[\s_-]*date|birthday|born(?:\s+on)?)\b)",
     re.I,
 )
+# 14031986 or 19860314. Any reference can look like that, so it has to stand right after the cue.
+_UNBROKEN_DOB = re.compile(rf"(?:{_DOB_CUE.pattern})\W{{0,5}}(\d{{8}})(?!\w)", re.I)
 _DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
 _SENTENCE_BREAK = re.compile(r"[.!?](?:\s|$)|\n")
 # Nothing but a line break between them: a form with the date below its label, or a wrapped line.
 _NEXT_LINE = re.compile(r"\s*[:|-]?\s*")
 
 
-def _plausible(m: re.Match[str]) -> bool:
-    if m.group("a"):
-        a, b = int(m.group("a")), int(m.group("b"))
-        return 1 <= a <= 31 and 1 <= b <= 31 and min(a, b) <= 12
-    if m.group("m"):
-        return 1 <= int(m.group("m")) <= 12 and 1 <= int(m.group("d")) <= 31
-    return True
+def _plausible(date: str) -> bool:
+    numbers = _DIGIT_GROUP.findall(date)
+    if len(numbers) < 3:  # the month is a word
+        return True
+    if len(numbers[0]) == 4:
+        return 1 <= int(numbers[1]) <= 12 and 1 <= int(numbers[2]) <= 31
+    a, b = int(numbers[0]), int(numbers[1])
+    return 1 <= a <= 31 and 1 <= b <= 31 and min(a, b) <= 12
+
+
+def _plausible_unbroken(digits: str) -> bool:
+    day_first = f"{digits[:2]}/{digits[2:4]}/{digits[4:]}"
+    year_first = f"{digits[:4]}/{digits[4:6]}/{digits[6:]}"
+    return any(_DATE.fullmatch(d) and _plausible(d) for d in (day_first, year_first))
 
 
 def find_dobs(text: str, window: int) -> list[Span]:
@@ -407,7 +417,7 @@ def find_dobs(text: str, window: int) -> list[Span]:
     for m in _DATE.finditer(text):
         lo = max(0, m.start() - window, previous_end)
         previous_end = m.end()
-        if not _plausible(m):
+        if not _plausible(m.group()):
             continue
         before = text[lo : m.start()]
         cues = list(_DOB_CUE.finditer(before))
@@ -417,6 +427,11 @@ def find_dobs(text: str, window: int) -> list[Span]:
         )
         if cue_ok or _DOB_AFTER.match(text, m.end()):
             spans.append(Span(m.start(), m.end(), "DOB"))
+    spans.extend(
+        Span(*m.span(1), "DOB")
+        for m in _UNBROKEN_DOB.finditer(text)
+        if _plausible_unbroken(m.group(1))
+    )
     return spans
 
 

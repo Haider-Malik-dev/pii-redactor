@@ -212,7 +212,13 @@ def test_two_phones_in_a_row_are_both_found(text):
 
 @pytest.mark.parametrize(
     "number",
-    ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "3782 822463 10005"],
+    [
+        "4111 1111 1111 1111",
+        "4111-1111-1111-1111",
+        "4111.1111.1111.1111",
+        "4111111111111111",
+        "3782 822463 10005",
+    ],
 )
 def test_cards(number):
     text = f"I paid with {number} yesterday."
@@ -307,6 +313,12 @@ def test_ssn():
     assert texts(text, find_ssns(text)) == ["123-45-6789", "234 56 7890"]
 
 
+def test_ssn_with_dots_needs_the_word():
+    text = "SSN: 219.09.9999"
+    assert texts(text, find_ssns(text)) == ["219.09.9999"]
+    assert find_ssns("Part 219.09.9999") == []
+
+
 def test_invalid_ssn_area_is_ignored():
     assert find_ssns("SSN 000-12-3456 and 666-12-3456") == []
 
@@ -386,6 +398,15 @@ def test_custom_reference_patterns():
         ("DOB: 14-MAR-86", ["14-MAR-86"]),
         ('{"date_of_birth": "1986-03-14"}', ["1986-03-14"]),
         ("Date-of-birth: 14/03/1986", ["14/03/1986"]),
+        ("DOB: 1986/03/14", ["1986/03/14"]),
+        ("DOB 1986.03.14.", ["1986.03.14"]),
+        ("DOB: 14 / 03 / 1986", ["14 / 03 / 1986"]),
+        ("DOB 14 03 1986, loss date 04 05 2025", ["14 03 1986"]),
+        ("DOB: 14031986", ["14031986"]),
+        ('"dob":"19860314"', ["19860314"]),
+        ("DOB: 14Mar1986", ["14Mar1986"]),
+        ("born 14 March '86 in Leeds", ["14 March '86"]),
+        ('"date_of_birth": "1986-03-14T00:00:00Z"', ["1986-03-14"]),
     ],
 )
 def test_dob_with_cue(text, expected):
@@ -402,6 +423,9 @@ def test_dob_with_cue(text, expected):
         "DOB is on the form we sent you last month, and we spoke on 03/11/2025.",
         "DOB 45/45/1986",
         "DOB 45/45/86",
+        "DOB 1986/14/45",
+        "DOB: 45451986",
+        "DOB on file, batch 14031986",
         "The incident happened on 14/03/25, and again on 14-Mar-25.",
         "DOB on file. Sort code 20-04-77.",
         "DOB: on file\n14/03/2025 collision on the M62",
