@@ -472,17 +472,43 @@ def find_dobs(text: str, window: int) -> list[Span]:
 _NEEDS_CONTEXT = {"PHONE", "SSN", "CNIC"}
 
 
+# Figures with at most two signs between them: 219-09-9999, (212) 555-0123.
+_NUMBER_RUN = re.compile(r"(?<!\w)\d(?:[ ().-]{0,2}\d)+(?!\w)")
+
+
 def find_repeats(text: str, values: Iterable[tuple[str, str]]) -> list[Span]:
-    """Other places where one of the (label, value) pairs stands, with or without such a word."""
-    labels = {plain_characters(value): label for label, value in values if label in _NEEDS_CONTEXT}
+    """Other places where one of the (label, value) pairs stands, with or without such a word.
+
+    The digits are compared, so "219-09-9999" is also found as "219099999".
+    """
+    labels = {_digits(value): label for label, value in values if label in _NEEDS_CONTEXT}
     if not labels:
         return []
-    longest_first = "|".join(re.escape(v) for v in sorted(labels, key=len, reverse=True))
-    pattern = re.compile(rf"(?<!\w)(?:{longest_first})(?!\w)")
-    return [
-        Span(m.start(), m.end(), labels[m.group()])
-        for m in pattern.finditer(plain_characters(text))
-    ]
+    longest = max(map(len, labels))
+    text = plain_characters(text)
+    spans = []
+    for run in _NUMBER_RUN.finditer(text):
+        groups = [g.span() for g in _DIGIT_GROUP.finditer(text, *run.span())]
+        i = 0
+        while i < len(groups):
+            number, found = "", 0
+            for j in range(i, len(groups)):
+                number += text[slice(*groups[j])]
+                if len(number) > longest:
+                    break
+                if number in labels:
+                    found, label = j + 1, labels[number]
+            if found:
+                start = groups[i][0]
+                while start and text[start - 1] in "(+":
+                    start -= 1
+                spans.append(Span(start, groups[found - 1][1], label))
+            i = found or i + 1
+    return spans
+
+
+def _digits(value: str) -> str:
+    return "".join(_DIGIT_GROUP.findall(plain_characters(value)))
 
 
 # --- all of the above -------------------------------------------------------------------

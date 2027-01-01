@@ -166,6 +166,31 @@ def test_a_number_from_an_earlier_text_needs_no_context():
     assert redactor.redact("219099999").text == "219099999"
 
 
+@pytest.mark.parametrize(
+    ("label", "first", "again"),
+    [
+        ("SSN", "SSN 219-09-9999", ["219099999", "219 09 9999", "219.09.9999"]),
+        ("SSN", "SSN 219099999", ["219-09-9999", "219 09 9999"]),
+        ("CNIC", "CNIC 35202-0001234-5", ["3520200012345", "35202 0001234 5"]),
+        ("PHONE", "Call (212) 555-0123", ["2125550123", "(212) 5550123", "212 5550123"]),
+    ],
+)
+def test_a_number_is_found_again_in_another_spelling(label, first, again):
+    filler = "The file was closed and sent to the archive in Leeds last week."
+    text = f"{first}. {filler} " + f". {filler} ".join(again) + "."
+    result = Redactor().redact(text)
+    assert [e.placeholder for e in result.entities] == [f"[{label}_1]"] * (1 + len(again))
+    assert not any(number in result.text for number in again)
+    assert restore(result.text, result.vault).text.count(result.vault.value_of(f"[{label}_1]")) == (
+        1 + len(again)
+    )
+
+
+def test_a_number_is_not_found_inside_a_longer_one():
+    text = "SSN 219-09-9999, parcel 2190999991, 1219-09-9999 and 219-09-99990, total 219,099,999"
+    assert len(Redactor().redact(text).entities) == 1
+
+
 def test_the_date_of_an_accident_is_not_taken_for_a_repeated_birth_date():
     text = "Born last year and on 14/05/2025 he was in the car. Accident on 14/05/2025."
     assert Redactor().redact(text).text.endswith("Accident on 14/05/2025.")
