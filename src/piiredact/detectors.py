@@ -27,6 +27,18 @@ from piiredact.spans import Span
 # How far back (in characters, same line) to look for context words.
 CUE_WINDOW = 30
 
+
+def _label(words: str) -> str:
+    """A pattern for `words` in any case, on their own or inside a field name.
+
+    "phone" is found in "Phone:", "phone_number", "homePhone", "PhoneNumber" and "phone2",
+    but not in "phonetics".
+    """
+    start = r"(?:(?<![^\W_])|(?<=[a-z])(?=[A-Z]))"
+    end = r"(?:(?![^\W\d_])|(?=[A-Z][a-z]))"
+    return rf"{start}(?i:{words}){end}"
+
+
 # Digits of other alphabets are read as 0-9 so that every rule and checksum applies to them.
 # Web pages, PDFs and word processors put these where a person typed a space or a hyphen.
 _TYPOGRAPHIC = str.maketrans(
@@ -91,8 +103,10 @@ _JOINED_PHONE = re.compile(r"(?<=[/-])" + _PHONE_BODY)
 _DIGIT_GROUP = re.compile(r"\d+")
 _DECIMAL = re.compile(r"\+\d+\.\d+")
 _PHONE_CUES = re.compile(
-    r"\b(?:phone|tel|telephone|mobile|mob|cell|call|ring|whatsapp|contact|fax|landline|sms|ph)\b",
-    re.I,
+    _label(
+        "phone|tel|telephone|mobile|mob|cell|cellphone|call|ring|whatsapp|contact|fax|landline"
+        "|sms|ph"
+    )
 )
 # Words that introduce a number which is not a phone number.
 _NOT_PHONE_CUES = re.compile(
@@ -231,7 +245,9 @@ def _best_phone_window(text: str, base: int, candidate: str) -> Span | None:
 # No upper limit: the run can go on into an expiry date, a CVV or an amount.
 _CARD_CANDIDATE = re.compile(r"(?<![\w-])\d(?:[ .-]?\d){12,}(?![\w-])")
 _MAX_CARD_GROUPS = 5
-_CNIC_CUES = re.compile(r"\b(?:cnic|nicop|nic|identity\s+card|id\s+card|nadra)\b", re.I)
+_CNIC_CUES = re.compile(
+    _label(r"cnic|nicop|nic|(?:identity|id)[\s_-]*card|national[\s_-]*id(?:entity)?|nadra")
+)
 _IMEI_CUE = re.compile(r"\bimei\b", re.I)
 
 
@@ -316,7 +332,7 @@ def find_ibans(text: str) -> list[Span]:
 # --- US SSN and Pakistani CNIC -----------------------------------------------------
 
 _SSN = re.compile(r"(?<![\w-])(\d{3})([-. ]?)(\d{2})\2(\d{4})(?![\w-])")
-_SSN_CUES = re.compile(r"\b(?:ssn|social\s+security|ss#)", re.I)
+_SSN_CUES = re.compile(_label(r"ssn|social[\s_-]*security|ss#"))
 _CNIC = re.compile(r"(?<![\w-])(\d{5})([- ]?)(\d{7})([- ]?)(\d)(?![\w-])")
 
 
@@ -376,12 +392,12 @@ _DATE = re.compile(
     re.I,
 )
 _DOB_CUE = re.compile(
-    r"\b(?:d\.?\s?o\.?\s?b\b\.?"
-    r"|(?:date[\s_-]+of[\s_-]+birth|birth[\s_-]*date|birthday|born(?:\s+on)?)\b)",
-    re.I,
+    _label(r"d\.?\s?o\.?\s?b")
+    + r"\.?|"
+    + _label(r"date[\s_-]*of[\s_-]*birth|birth[\s_-]*date|birthday|born(?:\s+on)?")
 )
 # 14031986 or 19860314. Any reference can look like that, so it has to stand right after the cue.
-_UNBROKEN_DOB = re.compile(rf"(?:{_DOB_CUE.pattern})\W{{0,5}}(\d{{8}})(?!\w)", re.I)
+_UNBROKEN_DOB = re.compile(rf"(?:{_DOB_CUE.pattern})\W{{0,5}}(\d{{8}})(?!\w)")
 _DOB_AFTER = re.compile(r"\s*\(\s*(?:dob|d\.o\.b\.?|date\s+of\s+birth)\s*\)", re.I)
 _SENTENCE_BREAK = re.compile(r"[.!?](?:\s|$)|\n")
 # Nothing but a line break between them: a form with the date below its label, or a wrapped line.

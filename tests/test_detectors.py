@@ -372,6 +372,45 @@ def test_dash_before_a_number_is_punctuation():
     assert texts(text, RegexLayer().detect(text)) == ["0301-0001234", "020 7946 0123"]
 
 
+@pytest.mark.parametrize(
+    ("text", "label"),
+    [
+        ('"phone_number": "2125550123"', "PHONE"),
+        ('"mobileNumber": "2125550123"', "PHONE"),
+        ("homePhone=2125550123", "PHONE"),
+        ("phone2: 2125550123", "PHONE"),
+        ("customer_ssn: 219099999", "SSN"),
+        ("social-security-number 219099999", "SSN"),
+        ("socialSecurityNumber: 219099999", "SSN"),
+        ('"customer_cnic": "3520200012345"', "CNIC"),
+        ("cnicNumber: 3520200012345", "CNIC"),
+        ("CNICNumber: 3520200012345", "CNIC"),
+        ("national_id,3520200012345", "CNIC"),
+        ('{"dateOfBirth": "1986-03-14"}', "DOB"),
+        ('{"DateOfBirth": "14/03/1986"}', "DOB"),
+        ("customer_dob=1986-03-14", "DOB"),
+        ("customerDob=14031986", "DOB"),
+        ("date_of_birth_1: 14/03/1986", "DOB"),
+    ],
+)
+def test_labels_written_as_field_names(text, label):
+    assert [s.label for s in RegexLayer().detect(text)] == [label]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "phonetics 2125550123",
+        "recalled 2125550123",
+        "clinical 3520200012345",
+        "newborn 14/05/2025",
+        "stubbornOn 14/05/2025",
+    ],
+)
+def test_words_that_only_contain_a_label(text):
+    assert RegexLayer().detect(text) == []
+
+
 def test_custom_reference_patterns():
     layer = RegexLayer(DetectorConfig(policy_patterns=(r"\bZX\d{5}\b",), claim_patterns=()))
     text = "Policy ZX12345, claim CLM-25-004512."
